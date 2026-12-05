@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width={{if eq .Config.Orientation "portrait"}}1072{{else if eq .Config.Orientation "auto"}}device-width{{else}}1448{{end}}">
+<meta http-equiv="refresh" content="{{.Config.Refresh}}">
+<title>Kindle 日历</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:white;color:black;font-family:"Times New Roman","Songti SC","Noto Serif CJK SC",serif}
+main{display:table;table-layout:fixed;width:1448px;height:1072px}
+section{display:table-cell;vertical-align:top;padding:36px 36px}
+.stack{height:1000px;overflow:auto}.left{width:640px;padding-left:52px;border-right:2px solid black}
+.clock{font-size:108px;line-height:1.1;font-weight:bold;letter-spacing:-3px}
+.date{margin-top:16px;font-size:29px}.lunar,.detail,.status{font-size:24px;margin-top:12px}
+.module+.module{margin-top:32px;border-top:1px solid black;padding-top:24px}
+.temp{font-size:74px;font-weight:bold;line-height:1.1}.place,h2,caption{font-size:30px;font-weight:bold}.place{margin-top:12px}
+.credit{font-size:17px;color:inherit;display:inline-block;margin-top:18px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
+caption{text-align:left;margin-bottom:24px}th{font-size:22px;padding:8px 0 12px;border-bottom:1px solid black}
+td{height:66px;font-size:30px;font-weight:bold}.monday td:nth-child(n+6),.sunday td:first-child,.sunday td:last-child{font-weight:normal}
+.today{display:inline-block;width:48px;line-height:48px;border-radius:50%;background:black;color:white;font-weight:bold}
+h2{margin:0 0 14px}.note{padding:10px 0;border-bottom:1px dotted black;font-size:23px}
+.notice-message+.notice-message{margin-top:8px}.note strong,.note div{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quote p{font-size:30px;line-height:1.55;margin:0;overflow-wrap:break-word}.quote footer{font-size:21px;margin-top:12px;text-align:right}
+.year-dots{display:block;width:100%;height:auto;margin:14px 0}.year-summary{font-size:24px;margin:0}
+.right{position:relative}.right .stack{height:940px}
+.refresh-page{position:absolute;right:24px;bottom:12px;display:block;padding:10px 20px;border:1px solid black;background:white;color:black;font-size:22px;line-height:26px;text-decoration:none}
+.refresh-page:focus,.refresh-page:active{background:black;color:white}
+.screen{position:relative;overflow:hidden;width:1448px;height:1072px}
+{{if eq .Config.Orientation "auto"}}
+.screen{width:100vw;height:100vh}
+main{width:100vw;height:100vh}.left{width:44.2%}.stack{height:calc(100vh - 72px)}.right .stack{height:calc(100vh - 132px)}
+@media (orientation:portrait){
+main{width:100vh;height:100vw;left:100vw}.stack{height:calc(100vw - 72px)}.right .stack{height:calc(100vw - 132px)}
+{{template "rotate-css"}}
+}
+{{else if eq .Config.Orientation "portrait"}}
+.screen{width:1072px;height:1448px}main{left:1072px}
+{{template "rotate-css"}}
+{{end}}
+</style></head><body><div class="screen"><main>{{range .Columns}}<section class="{{.ID}}" aria-label="{{.Name}}"><div class="stack">{{range .Widgets}}{{if .Enabled}}<div class="module">{{if eq .ID "clock"}}{{template "clock" $}}{{else if eq .ID "weather"}}{{template "weather" $}}{{else if eq .ID "hitokoto"}}{{template "hitokoto" $}}{{else if eq .ID "calendar"}}{{template "calendar" $}}{{else if eq .ID "year_progress"}}{{template "year-progress" $.Annual}}{{else if eq .ID "todoist"}}{{template "tasks" $}}{{else if eq .ID "ntfy"}}{{template "ntfy" $}}{{end}}</div>{{end}}{{end}}</div>{{if eq .ID "right"}}<a class="refresh-page" href="/" aria-label="刷新页面">刷新</a>{{end}}</section>{{end}}</main></div></body></html>
+{{define "clock"}}<div class="clock">{{.Clock}}</div><div class="date">星期{{.Weekday}} · {{.Date}}</div>
+{{if .Lunar}}<div class="lunar">{{.Lunar}}</div>{{end}}<div class="lunar">月相 · {{.MoonPhase}}</div>{{end}}
+{{define "weather"}}<div class="weather"><div class="temp">{{.Weather.Temp}}</div><div class="place">{{.Config.Weather.City}}{{with .Weather.Condition}} · {{.}}{{end}}</div>
+{{with .Weather.Detail}}<div class="detail">{{.}}</div>{{end}}
+{{if or .Weather.Sunrise .Weather.Sunset}}<div class="detail">{{with .Weather.Sunrise}}日出 {{.}}{{end}}{{if and .Weather.Sunrise .Weather.Sunset}} · {{end}}{{with .Weather.Sunset}}日落 {{.}}{{end}}</div>{{end}}
+{{with .WeatherStatus}}<div class="status">天气{{.}}</div>{{end}}
+<a class="credit" href="https://open-meteo.com/">天气数据 · Open-Meteo</a></div>{{end}}
+{{define "hitokoto"}}<article class="quote"><h2>每日一言</h2>
+{{if .Quote.Text}}<p>{{.Quote.Text}}</p><footer>{{.Quote.Author}}{{with .Quote.Source}}《{{.}}》{{end}}</footer>{{else}}<div class="status">一言暂不可用</div>{{end}}
+<a class="credit" href="https://hitokoto.cn/">一言 · Hitokoto</a></article>{{end}}
+{{define "calendar"}}<table class="{{.Config.Calendar.WeekStart}}"><caption>{{.Month}}</caption><thead><tr>{{range .Headers}}<th>{{.}}</th>{{end}}</tr></thead>
+<tbody>{{range .Weeks}}<tr>{{range .}}<td>{{if eq . $.Today}}<span {{if $.Config.Calendar.HighlightToday}}class="today" {{end}}aria-current="date">{{.}}</span>{{else if .}}{{.}}{{end}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}
+{{define "ntfy"}}<div class="notifications"><h2>通知</h2>
+{{with .NoteStatus}}<div class="status">{{.}}</div>{{end}}
+{{range .NoticeGroups}}<article class="note">{{with .Name}}<small>{{.}}</small>{{end}}{{range .Messages}}<div class="notice-message">{{with .Title}}<strong>{{.}}</strong>{{end}}<div>{{.Message}}</div></div>{{end}}</article>{{else}}{{if not .NoteStatus}}<div class="status">暂无通知</div>{{end}}{{end}}</div>{{end}}
+
+{{define "year-progress"}}<article><h2>{{.Year}} 年度进度</h2>
+<p class="year-summary">距元旦还有 <strong>{{.Remaining}}</strong> 天 · 已过 {{.Percent}}%</p>
+<svg class="year-dots" viewBox="0 0 310 120" role="img" aria-label="每行代表一个月，实心为已过日期，双圈为今天，空心为未来日期。">
+{{range .Dots}}<circle cx="{{.X}}" cy="{{.Y}}" r="3.3" stroke="black" fill="{{if .Past}}black{{else}}white{{end}}"/>{{if .Today}}<circle cx="{{.X}}" cy="{{.Y}}" r="1.5" fill="black"/>{{end}}{{end}}</svg></article>{{end}}
+{{define "tasks"}}<article><h2>待办事项</h2>{{with .TaskStatus}}<div class="status">{{.}}</div>{{end}}
+{{range .Tasks}}<div class="note">□ {{.Content}}{{with .Due}} <small>{{.Date}}</small>{{end}}</div>{{else}}{{if not .TaskStatus}}<div class="status">暂无待办事项</div>{{end}}{{end}}</article>{{end}}
+
+{{define "rotate-css"}}
+main{position:absolute;top:0;-webkit-transform-origin:0 0;transform-origin:0 0;-webkit-transform:rotate(90deg);transform:rotate(90deg)}
+{{end}}

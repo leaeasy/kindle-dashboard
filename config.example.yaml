@@ -1,0 +1,39 @@
+listen: ":8080"
+orientation: landscape
+refresh_seconds: 60
+admin:
+  password: ""  # 复制后设置自己的后台密码
+layout:
+  left: [clock, weather, hitokoto]
+  right: [calendar, year_progress, ntfy, todoist]
+time:
+  enabled: true
+  timezone: Asia/Shanghai
+  format: "15:04"
+calendar:
+  enabled: true
+  week_start: monday
+  highlight_today: true
+year_progress:
+  enabled: true
+weather:
+  enabled: true
+  city: 武汉
+  latitude: 30.59
+  longitude: 114.30
+  refresh_seconds: 900
+hitokoto:
+  enabled: true
+  category: d
+ntfy:
+  enabled: false
+  topics: []
+  # topics:
+  #   - name: 家庭提醒
+  #     url: https://ntfy.example.com/home
+  token_env: NTFY_TOKEN
+  refresh_seconds: 60
+todoist:
+  enabled: false
+  api_token: ""
+  filter: "today | overdue"

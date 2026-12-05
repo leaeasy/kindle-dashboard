@@ -1,0 +1,7 @@
+*
+!go.mod
+!go.sum
+!*.go
+!*.html
+!lunar.txt
+*_test.go

@@ -1,0 +1,11 @@
+services:
+  dashboard:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - NTFY_TOKEN
+      - TODOIST_API_TOKEN
+    restart: unless-stopped

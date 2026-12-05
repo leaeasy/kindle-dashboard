@@ -1,0 +1,82 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>仪表盘设置</title>
+<style>*{box-sizing:border-box}body{max-width:960px;margin:36px auto;padding:0 24px;font:17px/1.6 sans-serif;color:#151515;background:white}header{border-bottom:2px solid;display:flex;align-items:center;justify-content:space-between}a{color:inherit}fieldset{margin:26px 0;padding:16px 22px 22px;border:1px solid}legend{font:bold 24px serif;padding:0 8px}label{display:block;margin:10px 0}textarea,select,input:not([type=checkbox]){display:block;width:100%;font:inherit;border:1px solid;padding:6px 10px;background:white;color:black}button{background:black;color:white;font:inherit;padding:10px 24px;border:0}p{font-weight:bold}.board{display:flex;gap:16px}.lane{flex:1;min-width:0}.lane h3{margin:0 0 8px}.items{min-height:104px;padding:8px;background:#f4f4f4}.card{background:white;border:1px solid #aaa;padding:10px;margin:0 0 8px;cursor:grab}.card label{font-weight:bold;margin:0 0 8px}.card button{background:white;color:black;border:1px solid #aaa;padding:2px 7px;font-size:14px}.items.over{outline:2px solid}.card:has(input[type=checkbox]:not(:checked)) label{color:#666}.topic-row{display:flex;gap:14px}.topic-row label{flex:1;min-width:0}.topic-row label:last-child{flex:2}</style></head><body>
+<header><h1>仪表盘设置</h1><a href="/">查看仪表盘</a></header>{{with .Message}}<p role="status">{{.}}</p>{{end}}
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<fieldset><legend>展示布局</legend>
+<label>主页方向<select name="orientation">
+<option value="landscape" {{if eq .C.Orientation "landscape"}}selected{{end}}>横屏 · 原始方向</option>
+<option value="portrait" {{if eq .C.Orientation "portrait"}}selected{{end}}>竖屏 · 顺时针旋转 90°</option>
+<option value="auto" {{if eq .C.Orientation "auto"}}selected{{end}}>自动 · 跟随屏幕方向</option></select></label>
+<input type="hidden" name="layout" value="1"><div>勾选要显示的栏目，拖动调整位置，或使用移动按钮。</div>
+<div class="board">{{range .Columns}}{{$lane:=.ID}}<div class="lane"><h3>{{.Name}}</h3><div class="items" data-lane="{{.ID}}">
+{{range .Widgets}}<div class="card" draggable="true"><input type="hidden" name="{{$lane}}" value="{{.ID}}"><label><input type="checkbox" name="{{.ID}}" {{if .Enabled}}checked{{end}}> {{.Name}}</label>
+<button type="button" data-action="up">上移</button> <button type="button" data-action="down">下移</button> <button type="button" data-action="swap">换栏</button></div>{{end}}</div></div>{{end}}</div></fieldset>
+<fieldset><legend>时间与刷新</legend><label>页面刷新间隔（秒）<input type="number" min="1" required name="refresh" value="{{.C.Refresh}}"></label>
+<label>时区<input required name="timezone" value="{{.C.Time.Timezone}}"></label><label>时间格式（例如 15:04 或 03:04 PM）<input required name="format" value="{{.C.Time.Format}}"></label></fieldset>
+<fieldset><legend>月历</legend>
+
+<label>每周起始日<select name="week_start"><option value="monday" {{if eq .C.Calendar.WeekStart "monday"}}selected{{end}}>周一</option><option value="sunday" {{if eq .C.Calendar.WeekStart "sunday"}}selected{{end}}>周日</option></select></label>
+<label><input type="checkbox" name="highlight_today" {{if .C.Calendar.HighlightToday}}checked{{end}}> 黑底高亮今天</label></fieldset>
+<fieldset><legend>天气</legend>
+<label>城市<input name="city" value="{{.C.Weather.City}}"></label><label>纬度<input type="number" step="any" min="-90" max="90" required name="latitude" value="{{.C.Weather.Latitude}}"></label><label>经度<input type="number" step="any" min="-180" max="180" required name="longitude" value="{{.C.Weather.Longitude}}"></label>
+<label>天气刷新间隔（秒）<input type="number" min="1" required name="weather_refresh" value="{{.C.Weather.Refresh}}"></label></fieldset>
+<fieldset><legend>每日一言</legend>
+<label>句子类别<select name="category"><option value="d" {{if eq .C.Hitokoto.Category "d"}}selected{{end}}>文学</option><option value="i" {{if eq .C.Hitokoto.Category "i"}}selected{{end}}>诗词</option><option value="" {{if eq .C.Hitokoto.Category ""}}selected{{end}}>全部</option></select></label></fieldset>
+<fieldset><legend>Todoist 待办事项</legend><label>任务筛选（留空显示所有未完成任务）<input name="todoist_filter" value="{{.C.Todoist.Filter}}" placeholder="today | overdue"></label></fieldset>
+<fieldset><legend>ntfy 通知</legend>
+<div id="topics">{{range .C.NamedTopics}}<div class="topic-row"><label>显示名称<input name="topic_name" value="{{.Name}}"></label><label>主题 URL<input type="url" name="topic_url" value="{{.URL}}"></label></div>{{end}}
+<div class="topic-row"><label>显示名称<input name="topic_name"></label><label>主题 URL<input type="url" name="topic_url"></label></div></div>
+<button type="button" id="add-topic">添加主题</button>
+<label>通知刷新间隔（秒）<input type="number" min="1" required name="ntfy_refresh" value="{{.C.Ntfy.Refresh}}"></label></fieldset>
+<button type="submit">保存设置</button></form><script>
+document.getElementById('add-topic').addEventListener('click', () => {
+  const topics = document.getElementById('topics');
+  const row = topics.lastElementChild.cloneNode(true);
+  for (const input of row.querySelectorAll('input')) input.value = '';
+  topics.appendChild(row);
+  row.querySelector('input').focus();
+});
+const lanes = Array.from(document.querySelectorAll('.items'));
+let dragged;
+function move(card, lane, before) {
+  lane.insertBefore(card, before);
+  card.querySelector('input[type=hidden]').name = lane.dataset.lane;
+}
+for (const lane of lanes) {
+  lane.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const card = button.closest('.card');
+    const action = button.dataset.action;
+    if (action === 'up' && card.previousElementSibling) move(card, lane, card.previousElementSibling);
+    if (action === 'down' && card.nextElementSibling) move(card, lane, card.nextElementSibling.nextElementSibling);
+    if (action === 'swap') move(card, lanes.find(other => other !== lane), null);
+    button.focus();
+  });
+  lane.addEventListener('dragstart', event => {
+    dragged = event.target.closest('.card');
+    event.dataTransfer.setData('text/plain', dragged.querySelector('input[type=hidden]').value);
+    event.dataTransfer.effectAllowed = 'move';
+  });
+  lane.addEventListener('dragover', event => {
+    if (dragged) { event.preventDefault(); lane.classList.add('over'); }
+  });
+  lane.addEventListener('dragleave', event => {
+    if (!lane.contains(event.relatedTarget)) lane.classList.remove('over');
+  });
+  lane.addEventListener('drop', event => {
+    if (!dragged) return;
+    event.preventDefault();
+    const before = Array.from(lane.children).find(card => {
+      const rect = card.getBoundingClientRect();
+      return card !== dragged && event.clientY < rect.top + rect.height / 2;
+    });
+    move(dragged, lane, before || null);
+    lane.classList.remove('over');
+  });
+}
+document.addEventListener('dragend', () => {
+  dragged = null;
+  lanes.forEach(lane => lane.classList.remove('over'));
+});
+</script></body></html>

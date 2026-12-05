@@ -1,0 +1,302 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+func TestAdminSave(t *testing.T) {
+	data, err := os.ReadFile("config.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c Config
+	if err = yaml.Unmarshal(data, &c); err != nil {
+		t.Fatal(err)
+	}
+	c.Admin.Password = "test-password"
+	c.Weather.Enabled = false
+	c.Ntfy.Enabled = false
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	a := newApp(path, c, time.UTC)
+	form := url.Values{"csrf": {a.csrf}, "refresh": {"37"}, "week_start": {"sunday"}, "calendar": {"on"}, "weather_refresh": {"600"}, "ntfy_refresh": {"60"}, "timezone": {"Asia/Shanghai"}, "format": {"15:04"}, "latitude": {"30"}, "longitude": {"114"}}
+	form.Set("layout", "1")
+	form["topic_name"] = []string{"家庭提醒", ""}
+	form["topic_url"] = []string{"https://ntfy.example/home", ""}
+	form.Set("orientation", "portrait")
+	form["left"] = []string{"ntfy", "calendar", "year_progress", "todoist"}
+	form.Set("year_progress", "on")
+	form["right"] = []string{"weather", "hitokoto", "clock"}
+	form.Set("clock", "on")
+	post := func() int {
+		r := httptest.NewRequest("POST", "/admin", strings.NewReader(form.Encode()))
+		r.SetBasicAuth("admin", "test-password")
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		a.admin(w, r)
+		return w.Code
+	}
+	if post() != 303 || a.current().config.Refresh != 37 {
+		t.Fatal("valid settings did not take effect")
+	}
+	form.Set("orientation", "invalid")
+	if post() != 400 || a.current().config.Orientation != "portrait" {
+		t.Fatal("invalid orientation accepted")
+	}
+	form.Set("orientation", "portrait")
+	form.Set("refresh", "0")
+	if post() != 400 || a.current().config.Refresh != 37 {
+		t.Fatal("invalid refresh accepted")
+	}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = yaml.Unmarshal(data, &c); err != nil || c.Orientation != "portrait" || c.Admin.Password != "test-password" || c.Refresh != 37 || c.Calendar.WeekStart != "sunday" || !c.Calendar.Enabled || c.Calendar.HighlightToday {
+		t.Fatal("persisted settings differ")
+	}
+	if len(c.Ntfy.Channels) != 1 || c.Ntfy.Channels[0] != (NtfyTopic{Name: "家庭提醒", URL: "https://ntfy.example/home"}) {
+		t.Fatal("named topic not persisted")
+	}
+	if strings.Join(c.Layout.Right, ",") != "weather,hitokoto,clock" || !c.Time.Enabled {
+		t.Fatal("layout not persisted")
+	}
+	view := httptest.NewRecorder()
+	a.dashboard(view, httptest.NewRequest("GET", "/", nil))
+	html := view.Body.String()
+	if !strings.Contains(html, `content="width=1072"`) || !strings.Contains(html, "transform:rotate(90deg)") {
+		t.Fatal("portrait viewport or page rotation missing")
+	}
+	right := strings.Index(html, `<section class="right"`)
+	month := strings.Index(html, "<caption>")
+	clock := strings.Index(html, `<div class="clock">`)
+	if month < 0 || month >= right || right >= clock || strings.Contains(html, "<h2>通知</h2>") {
+		t.Fatal("dashboard layout differs from saved settings")
+	}
+	r := httptest.NewRequest("GET", "/admin", nil)
+	r.SetBasicAuth("admin", "test-password")
+	w := httptest.NewRecorder()
+	a.admin(w, r)
+	if w.Code != 200 {
+		t.Fatalf("GET /admin returned %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), `value="37"`) {
+		t.Fatal("saved value missing from form")
+	}
+}
+func TestReferenceDate(t *testing.T) {
+	d := time.Date(2026, 12, 5, 21, 5, 0, 0, time.UTC)
+	headers, weeks := calendar(d, "sunday")
+	if headers[0] != "日" || weeks[0][6] != 5 {
+		t.Fatal("Sunday calendar misaligned")
+	}
+	headers, weeks = calendar(d, "monday")
+	if headers[0] != "一" || lunar(d) != "农历十月廿七" || weeks[0][5] != 5 {
+		t.Fatal("reference date mismatch")
+	}
+}
+
+type quoteTransport func(*http.Request) (*http.Response, error)
+
+func (f quoteTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func TestQuoteOnDashboardRefresh(t *testing.T) {
+	var c Config
+	c.Hitokoto.Enabled = true
+	c.Hitokoto.Category = "d"
+	a := newApp("", c, time.UTC)
+	calls := 0
+	original := client.Transport
+	defer func() { client.Transport = original }()
+	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Host != "v1.hitokoto.cn" || r.URL.Query().Get("c") != "d" {
+			t.Fatalf("unexpected request %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"hitokoto":"句子%d"}`, calls)))}, nil
+	})
+	for i := 1; i <= 2; i++ {
+		w := httptest.NewRecorder()
+		a.dashboard(w, httptest.NewRequest("GET", "/", nil))
+		if !strings.Contains(w.Body.String(), fmt.Sprintf("句子%d", i)) {
+			t.Fatal("missing fresh quote")
+		}
+	}
+	c.Hitokoto.Enabled = false
+	a.activate(c, time.UTC)
+	w := httptest.NewRecorder()
+	a.dashboard(w, httptest.NewRequest("GET", "/", nil))
+	if calls != 2 || strings.Contains(w.Body.String(), "<h2>每日一言") {
+		t.Fatal("disabled quote requested or rendered")
+	}
+}
+
+func TestAdminRequiresPassword(t *testing.T) {
+	var c Config
+	c.Admin.Password = "test-password"
+	a := newApp("", c, time.UTC)
+	for _, method := range []string{"GET", "POST"} {
+		for _, credentials := range [][2]string{{}, {"admin", "wrong"}, {"other", "test-password"}} {
+			r := httptest.NewRequest(method, "/admin", nil)
+			if credentials[0] != "" {
+				r.SetBasicAuth(credentials[0], credentials[1])
+			}
+			w := httptest.NewRecorder()
+			a.admin(w, r)
+			if w.Code != 401 || w.Header().Get("WWW-Authenticate") == "" {
+				t.Fatalf("%s unauthorized response: %d", method, w.Code)
+			}
+		}
+	}
+	c.Admin.Password = ""
+	a.activate(c, time.UTC)
+	r := httptest.NewRequest("GET", "/admin", nil)
+	r.SetBasicAuth("admin", "")
+	w := httptest.NewRecorder()
+	a.admin(w, r)
+	if w.Code != 503 {
+		t.Fatalf("unconfigured password: %d", w.Code)
+	}
+}
+
+func TestAnnualProgress(t *testing.T) {
+	for _, tc := range []struct {
+		date        string
+		total, left int
+		percent     string
+	}{
+		{"2026-01-01", 365, 365, "0.0"}, {"2024-02-29", 366, 307, "16.1"}, {"2024-12-31", 366, 1, "99.7"},
+	} {
+		d, err := time.Parse("2006-01-02", tc.date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := progressForYear(d)
+		if p.Remaining != tc.left || len(p.Dots) != tc.total || p.Percent != tc.percent || !p.Dots[d.YearDay()-1].Today {
+			t.Errorf("incorrect progress for %s", tc.date)
+		}
+	}
+	l := Layout{Left: []string{"ntfy", "weather"}, Right: []string{"calendar", "clock", "hitokoto"}}
+	l.upgrade()
+	l.upgrade()
+	if l.validate() != nil || strings.Join(l.Right, ",") != "calendar,clock,hitokoto,year_progress,todoist" {
+		t.Fatal("layout upgrade failed")
+	}
+}
+
+func TestSolarTimes(t *testing.T) {
+	original := client.Transport
+	defer func() { client.Transport = original }()
+	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		if !strings.Contains(q.Get("daily"), "sunrise,sunset") || q.Get("timezone") != "Asia/Shanghai" {
+			t.Fatal("missing solar forecast parameters")
+		}
+		const body = `{"current":{"temperature_2m":18,"relative_humidity_2m":90,"weather_code":0},"daily":{"temperature_2m_max":[25],"temperature_2m_min":[15],"sunrise":["2026-12-05T07:06"],"sunset":["2026-12-05T17:21"]}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	var c Config
+	c.Time.Timezone = "Asia/Shanghai"
+	weather, err := c.weather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err = page.ExecuteTemplate(&out, "weather", map[string]any{"Config": c, "Weather": weather})
+	if err != nil || !strings.Contains(out.String(), "日出 07:06 · 日落 17:21") {
+		t.Fatal("solar times not rendered", err)
+	}
+}
+
+func TestMoonPhase(t *testing.T) {
+	for day, want := range map[int]string{6: "新月", 10: "娥眉月", 14: "上弦月", 17: "盈凸月", 21: "满月", 25: "亏凸月", 28: "下弦月", 2: "残月"} {
+		got := moonPhase(time.Date(2000, 1, day, 0, 0, 0, 0, time.UTC))
+		if got != want {
+			t.Errorf("January %d: got %s, want %s", day, got, want)
+		}
+	}
+}
+
+func TestMultiTopicPolling(t *testing.T) {
+	var c Config
+	c.Ntfy.Topic = "https://ntfy.example/base/one"
+	c.Ntfy.Topics = []string{" https://ntfy.example/base/two/ ", c.Ntfy.Topic}
+	c.Ntfy.Channels = []NtfyTopic{{Name: "家庭提醒", URL: "https://ntfy.example/base/two"}}
+	original := client.Transport
+	defer func() { client.Transport = original }()
+	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/base/one,two/json" || r.URL.Query().Get("poll") != "1" {
+			t.Fatal(r.URL)
+		}
+		body := `{"event":"message","topic":"one","time":1}
+{"event":"message","topic":"two","time":2}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	notes, err := c.notices()
+	if err != nil || len(notes) != 2 || notes[0].DisplayName != "家庭提醒" || notes[1].Topic != "one" {
+		t.Fatal(notes, err)
+	}
+	c.Ntfy.Topics = []string{"https://other.example/two"}
+	if _, err := c.subscriptionURL(); err == nil {
+		t.Fatal("mixed servers accepted")
+	}
+}
+
+func TestTodoistFilter(t *testing.T) {
+	t.Setenv("TODOIST_API_TOKEN", "test-token")
+	original := client.Transport
+	defer func() { client.Transport = original }()
+	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "api.todoist.com" || r.URL.Path != "/api/v1/tasks/filter" || r.URL.Query().Get("query") != "today | overdue" || r.Header.Get("Authorization") != "Bearer file-token" {
+			t.Fatal("unexpected Todoist request")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"content":"还书","due":{"date":"2026-12-06"}}]}`))}, nil
+	})
+	var c Config
+	if c.todoistToken() != "test-token" {
+		t.Fatal("environment token fallback failed")
+	}
+	if err := yaml.Unmarshal([]byte("todoist:\n  api_token: file-token\n"), &c); err != nil {
+		t.Fatal(err)
+	}
+	c.Todoist.Filter = "today | overdue"
+	tasks, err := c.tasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err = page.ExecuteTemplate(&out, "tasks", map[string]any{"Tasks": tasks})
+	if err != nil || !strings.Contains(out.String(), "还书") || !strings.Contains(out.String(), "2026-12-06") {
+		t.Fatal("task rendering failed", err)
+	}
+}
+
+func TestAdjacentNoticeGroups(t *testing.T) {
+	notes := []Notice{{Topic: "a", DisplayName: "提醒", Message: "一"}, {Topic: "a", DisplayName: "提醒", Message: "二"}, {Topic: "b", DisplayName: "提醒", Message: "三"}, {Topic: "a", DisplayName: "提醒", Message: "四"}}
+	groups := groupNotices(notes)
+	if len(groups) != 3 || len(groups[0].Messages) != 2 {
+		t.Fatal("adjacent topic grouping failed")
+	}
+	var out strings.Builder
+	err := page.ExecuteTemplate(&out, "ntfy", map[string]any{"NoticeGroups": groups})
+	if err != nil || strings.Count(out.String(), "<small>提醒</small>") != 3 {
+		t.Fatal("group headers incorrect", err)
+	}
+	last := -1
+	for _, n := range notes {
+		i := strings.Index(out.String(), n.Message)
+		if i <= last {
+			t.Fatal("message missing or reordered")
+		}
+		last = i
+	}
+}
