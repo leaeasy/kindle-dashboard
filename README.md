@@ -1,5 +1,7 @@
 # Kindle 黑白仪表盘
 
+![Kindle 黑白仪表盘截图](./Screenshot.png)
+
 首次部署时运行 `cp -n config.example.yaml config.yaml`，在本地配置中填写后台密码及所需服务凭据。
 
 在安装 Go 1.22 或更高版本的电脑上运行：
