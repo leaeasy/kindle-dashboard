@@ -12,7 +12,7 @@ type Layout struct {
 
 func (l Layout) columns() [2][]string {
 	if l.Left == nil && l.Right == nil {
-		return [2][]string{{"clock", "weather", "hitokoto"}, {"calendar", "year_progress", "ntfy", "todoist", "rss"}}
+		return [2][]string{{"clock", "weather", "hitokoto"}, {"calendar", "year_progress", "ntfy", "todoist", "rss", "countdown"}}
 	}
 	return [2][]string{l.Left, l.Right}
 }
@@ -28,9 +28,12 @@ func (l *Layout) upgrade() {
 	if len(l.Left)+len(l.Right) == 7 && !slices.Contains(l.Left, "rss") && !slices.Contains(l.Right, "rss") {
 		l.Right = append(l.Right, "rss")
 	}
+	if len(l.Left)+len(l.Right) == 8 && !slices.Contains(l.Left, "countdown") && !slices.Contains(l.Right, "countdown") {
+		l.Right = append(l.Right, "countdown")
+	}
 }
 
-var widgetNames = map[string]string{"rss": "RSS 订阅", "todoist": "待办事项", "year_progress": "年度进度", "clock": "时间与日期", "weather": "天气", "hitokoto": "每日一言", "calendar": "月历", "ntfy": "通知"}
+var widgetNames = map[string]string{"countdown": "事件倒计时", "rss": "RSS 订阅", "todoist": "待办事项", "year_progress": "年度进度", "clock": "时间与日期", "weather": "天气", "hitokoto": "每日一言", "calendar": "月历", "ntfy": "通知"}
 
 func (l Layout) validate() error {
 	seen := map[string]bool{}
@@ -59,7 +62,7 @@ type column struct {
 
 func (c Config) columns() []column {
 	columns := []column{{ID: "left", Name: "左栏"}, {ID: "right", Name: "右栏"}}
-	enabled := map[string]bool{"rss": c.RSS.Enabled, "todoist": c.Todoist.Enabled, "year_progress": c.YearProgress.Enabled, "clock": c.Time.Enabled, "weather": c.Weather.Enabled, "calendar": c.Calendar.Enabled, "ntfy": c.Ntfy.Enabled, "hitokoto": c.Hitokoto.Enabled}
+	enabled := map[string]bool{"countdown": c.Countdown.Enabled, "rss": c.RSS.Enabled, "todoist": c.Todoist.Enabled, "year_progress": c.YearProgress.Enabled, "clock": c.Time.Enabled, "weather": c.Weather.Enabled, "calendar": c.Calendar.Enabled, "ntfy": c.Ntfy.Enabled, "hitokoto": c.Hitokoto.Enabled}
 	for i, ids := range c.Layout.columns() {
 		for _, id := range ids {
 			columns[i].Widgets = append(columns[i].Widgets, widget{id, widgetNames[id], enabled[id]})

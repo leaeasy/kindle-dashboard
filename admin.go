@@ -119,6 +119,9 @@ func validate(c Config) (*time.Location, error) {
 	default:
 		return nil, fmt.Errorf("主页方向请选择横屏、竖屏或自动")
 	}
+	if err := c.Countdown.validate(); err != nil {
+		return nil, err
+	}
 	if err := c.Layout.validate(); err != nil {
 		return nil, err
 	}
@@ -190,6 +193,7 @@ func readForm(r *http.Request, c Config) (Config, error) {
 			return c, err
 		}
 		c.Layout = layout
+		c.Countdown.Enabled = r.FormValue("countdown") == "on"
 		c.RSS.Enabled = r.FormValue("rss") == "on"
 		c.Todoist.Enabled = r.FormValue("todoist") == "on"
 		c.YearProgress.Enabled = r.FormValue("year_progress") == "on"
@@ -217,6 +221,19 @@ func readForm(r *http.Request, c Config) (Config, error) {
 	c.Hitokoto.Category = r.FormValue("category")
 	c.Weather.City = strings.TrimSpace(r.FormValue("city"))
 	c.Weather.Enabled = r.FormValue("weather") == "on"
+	if r.PostForm.Has("event_name") || r.PostForm.Has("event_date") {
+		names, dates := r.PostForm["event_name"], r.PostForm["event_date"]
+		if len(names) != len(dates) {
+			return c, fmt.Errorf("事件名称与日期不匹配")
+		}
+		c.Countdown.Events = nil
+		for i, name := range names {
+			name, date := strings.TrimSpace(name), strings.TrimSpace(dates[i])
+			if name != "" || date != "" {
+				c.Countdown.Events = append(c.Countdown.Events, CountdownEvent{Name: name, Date: date})
+			}
+		}
+	}
 	if r.PostForm.Has("rss_urls") {
 		c.RSS.URLs = strings.Fields(r.PostForm.Get("rss_urls"))
 		interval, err := strconv.Atoi(r.PostForm.Get("rss_refresh"))

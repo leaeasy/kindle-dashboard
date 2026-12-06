@@ -36,8 +36,11 @@ func TestAdminSave(t *testing.T) {
 	form.Set("orientation", "portrait")
 	form.Set("page_width", "1200")
 	form.Set("page_height", "825")
-	form["left"] = []string{"ntfy", "calendar", "year_progress", "todoist", "rss"}
+	form["left"] = []string{"ntfy", "calendar", "year_progress", "todoist", "rss", "countdown"}
 	form.Set("year_progress", "on")
+	form.Set("countdown", "on")
+	form["event_name"] = []string{"旅行", ""}
+	form["event_date"] = []string{"2099-01-01", ""}
 	form["right"] = []string{"weather", "hitokoto", "clock"}
 	form.Set("clock", "on")
 	post := func() int {
@@ -74,6 +77,9 @@ func TestAdminSave(t *testing.T) {
 	}
 	if len(c.Ntfy.Channels) != 1 || c.Ntfy.Channels[0] != (NtfyTopic{Name: "家庭提醒", URL: "https://ntfy.example/home"}) {
 		t.Fatal("named topic not persisted")
+	}
+	if !c.Countdown.Enabled || len(c.Countdown.Events) != 1 || c.Countdown.Events[0] != (CountdownEvent{Name: "旅行", Date: "2099-01-01"}) {
+		t.Fatal("countdown not persisted")
 	}
 	if strings.Join(c.Layout.Right, ",") != "weather,hitokoto,clock" || !c.Time.Enabled {
 		t.Fatal("layout not persisted")
@@ -195,7 +201,7 @@ func TestAnnualProgress(t *testing.T) {
 	l := Layout{Left: []string{"ntfy", "weather"}, Right: []string{"calendar", "clock", "hitokoto"}}
 	l.upgrade()
 	l.upgrade()
-	if l.validate() != nil || strings.Join(l.Right, ",") != "calendar,clock,hitokoto,year_progress,todoist,rss" {
+	if l.validate() != nil || strings.Join(l.Right, ",") != "calendar,clock,hitokoto,year_progress,todoist,rss,countdown" {
 		t.Fatal("layout upgrade failed")
 	}
 }
@@ -205,6 +211,9 @@ func TestSolarTimes(t *testing.T) {
 	defer func() { client.Transport = original }()
 	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
 		q := r.URL.Query()
+		if r.URL.Host == "api.open-meteo.com" && q.Get("hourly") != "precipitation_probability" {
+			t.Fatal("missing precipitation forecast parameter")
+		}
 		if !strings.Contains(q.Get("daily"), "sunrise,sunset") || q.Get("timezone") != "Asia/Shanghai" {
 			t.Fatal("missing solar forecast parameters")
 		}
@@ -375,4 +384,35 @@ func TestRSSAndAtomSubscriptions(t *testing.T) {
 		t.Fatalf("cached source lost or removed source shown: %+v", result)
 	}
 
+}
+
+func TestHourlyPrecipitationAcrossMidnight(t *testing.T) {
+	zero, rain := 0, 70
+	forecast := precipitationForecast{
+		Times:         []string{"2026-12-06T22:00", "2026-12-06T23:00", "2026-12-07T00:00", "2026-12-07T01:00", "2026-12-07T05:00"},
+		Probabilities: []*int{&rain, &zero, &rain, nil, &rain},
+	}
+	loc := time.FixedZone("UTC+8", 8*3600)
+	hours := forecast.nextSixHours(time.Date(2026, 12, 6, 22, 30, 0, 0, loc))
+	if len(hours) != 2 || hours[0] != (precipitationHour{Time: "23:00", Probability: 0}) || hours[1] != (precipitationHour{Time: "00:00", Probability: 70}) {
+		t.Fatalf("unexpected hours: %+v", hours)
+	}
+	var out strings.Builder
+	if err := page.ExecuteTemplate(&out, "weather", map[string]any{"Config": Config{}, "Weather": Weather{}, "Precipitation": hours}); err != nil || !strings.Contains(out.String(), "00:00 70%") {
+		t.Fatal("forecast missing", err)
+	}
+}
+
+func TestCountdownDates(t *testing.T) {
+	c := CountdownConfig{Events: []CountdownEvent{{"稍后", "2027-01-01"}, {"已过", "2026-12-04"}, {"今天的事件", "2026-12-05"}}}
+	local := time.FixedZone("UTC+8", 8*3600)
+	now := time.Date(2026, 12, 4, 16, 15, 0, 0, time.UTC).In(local)
+	events := c.upcoming(now)
+	if len(events) != 2 || events[0].Days != 0 || events[1].Days != 27 {
+		t.Fatalf("wrong countdown: %+v", events)
+	}
+	c.Events[0].Date = "2027-02-29"
+	if c.validate() == nil {
+		t.Fatal("invalid date accepted")
+	}
 }

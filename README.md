@@ -61,3 +61,7 @@ docker compose up -d --build
 在后台勾选“RSS 订阅”，每行填写一个 RSS 或 Atom 订阅地址后保存。主页合并展示最新五篇文章，点击标题可打开原文。也可通过 YAML 的 `rss.enabled`、`rss.urls` 和 `rss.refresh_seconds` 设置，默认每 900 秒拉取一次。
 
 RSS 的最近文章按订阅来源缓存到配置文件同目录的 `rss-cache.json`。重启后先显示缓存，拉取失败时继续显示上次成功的结果。Docker 部署的缓存保存在 `data/`。
+
+## 事件倒计时
+
+在后台“展示布局”开启“事件倒计时”，再填写事件名称和日期。主页按日期展示即将到来的事件，当天显示“今天”，过期事件自动隐藏。也可以设置 YAML 的 `countdown.enabled` 和 `countdown.events`，每个事件包含 `name` 与 `date`（`YYYY-MM-DD`）。

@@ -29,6 +29,12 @@
 <fieldset><legend>每日一言</legend>
 <label>句子类别<select name="category"><option value="d" {{if eq .C.Hitokoto.Category "d"}}selected{{end}}>文学</option><option value="i" {{if eq .C.Hitokoto.Category "i"}}selected{{end}}>诗词</option><option value="" {{if eq .C.Hitokoto.Category ""}}selected{{end}}>全部</option></select></label></fieldset>
 <fieldset><legend>Todoist 待办事项</legend><label>任务筛选（留空显示所有未完成任务）<input name="todoist_filter" value="{{.C.Todoist.Filter}}" placeholder="today | overdue"></label></fieldset>
+<fieldset><legend>事件倒计时</legend>
+<div id="countdown-events">{{range .C.Countdown.Events}}<div class="topic-row"><label>事件名称<input name="event_name" value="{{.Name}}"></label><label>日期<input type="date" name="event_date" value="{{.Date}}"></label></div>{{end}}
+<div class="topic-row"><label>事件名称<input name="event_name"></label><label>日期<input type="date" name="event_date"></label></div></div>
+<button type="button" id="add-countdown-event">添加事件</button>
+<p style="font-weight:normal">清空某一行的名称和日期后保存，即可移除该事件。</p>
+</fieldset>
 <fieldset><legend>RSS 订阅</legend>
 <label>订阅地址（每行一个）<textarea name="rss_urls" rows="3">{{range .C.RSS.URLs}}{{.}}{{"\n"}}{{end}}</textarea></label>
 <label>RSS 刷新间隔（秒）<input name="rss_refresh" type="number" min="1" required value="{{.C.RSS.Interval}}"></label></fieldset>
@@ -38,13 +44,17 @@
 <button type="button" id="add-topic">添加主题</button>
 <label>通知刷新间隔（秒）<input type="number" min="1" required name="ntfy_refresh" value="{{.C.Ntfy.Refresh}}"></label></fieldset>
 <button type="submit">保存设置</button></form><script>
-document.getElementById('add-topic').addEventListener('click', () => {
-  const topics = document.getElementById('topics');
-  const row = topics.lastElementChild.cloneNode(true);
-  for (const input of row.querySelectorAll('input')) input.value = '';
-  topics.appendChild(row);
-  row.querySelector('input').focus();
-});
+function addRows(buttonID, listID) {
+  document.getElementById(buttonID).addEventListener('click', () => {
+    const list = document.getElementById(listID);
+    const row = list.lastElementChild.cloneNode(true);
+    for (const input of row.querySelectorAll('input')) input.value = '';
+    list.appendChild(row);
+    row.querySelector('input').focus();
+  });
+}
+addRows('add-topic', 'topics');
+addRows('add-countdown-event', 'countdown-events');
 const lanes = Array.from(document.querySelectorAll('.items'));
 let dragged;
 function move(card, lane, before) {

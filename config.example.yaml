@@ -8,7 +8,7 @@ admin:
   password: ""  # 复制后设置自己的后台密码
 layout:
   left: [clock, weather, hitokoto]
-  right: [calendar, year_progress, ntfy, todoist, rss]
+  right: [calendar, year_progress, ntfy, todoist, rss, countdown]
 time:
   enabled: true
   timezone: Asia/Shanghai
@@ -44,3 +44,6 @@ rss:
   enabled: false
   refresh_seconds: 900
   urls: []
+countdown:
+  enabled: false
+  events: []

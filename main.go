@@ -85,6 +85,7 @@ func (c Config) Canvas() Resolution {
 }
 
 type Config struct {
+	Countdown   CountdownConfig
 	RSS         RSSConfig `yaml:"rss"`
 	Orientation string    `yaml:"orientation"`
 	Resolution  Resolution
@@ -148,7 +149,42 @@ func groupNotices(notes []Notice) []noticeGroup {
 	return groups
 }
 
-type Weather struct{ Temp, Condition, Detail, Sunrise, Sunset string }
+type Weather struct {
+	Temp, Condition, Detail, Sunrise, Sunset string
+	Hourly                                   precipitationForecast
+}
+
+const forecastTimeLayout = "2006-01-02T15:04"
+
+type precipitationForecast struct {
+	Times         []string `json:"time"`
+	Probabilities []*int   `json:"precipitation_probability"`
+}
+
+type precipitationHour struct {
+	Time        string
+	Probability int
+}
+
+func (p precipitationForecast) nextSixHours(now time.Time) []precipitationHour {
+	var hours []precipitationHour
+	end := now.Add(6 * time.Hour)
+	for i, stamp := range p.Times {
+		if i >= len(p.Probabilities) {
+			break
+		}
+		chance := p.Probabilities[i]
+		if chance == nil || *chance < 0 || *chance > 100 {
+			continue
+		}
+		at, err := time.ParseInLocation(forecastTimeLayout, stamp, now.Location())
+		if err != nil || !at.After(now) || at.After(end) {
+			continue
+		}
+		hours = append(hours, precipitationHour{Time: at.Format("15:04"), Probability: *chance})
+	}
+	return hours
+}
 
 type feed[T any] struct {
 	sync.RWMutex
@@ -201,13 +237,14 @@ func requestBody(req *http.Request) (io.ReadCloser, error) {
 	return resp.Body, nil
 }
 func (c Config) weather() (Weather, error) {
-	q := url.Values{"latitude": {fmt.Sprint(c.Weather.Latitude)}, "longitude": {fmt.Sprint(c.Weather.Longitude)}, "timezone": {c.Time.Timezone}, "current": {"temperature_2m,relative_humidity_2m,weather_code"}, "daily": {"temperature_2m_max,temperature_2m_min,sunrise,sunset"}, "forecast_days": {"1"}}
+	q := url.Values{"latitude": {fmt.Sprint(c.Weather.Latitude)}, "longitude": {fmt.Sprint(c.Weather.Longitude)}, "timezone": {c.Time.Timezone}, "current": {"temperature_2m,relative_humidity_2m,weather_code"}, "daily": {"temperature_2m_max,temperature_2m_min,sunrise,sunset"}, "forecast_days": {"2"}, "hourly": {"precipitation_probability"}}
 	body, err := request("https://api.open-meteo.com/v1/forecast?"+q.Encode(), "")
 	if err != nil {
 		return Weather{}, err
 	}
 	defer body.Close()
 	var result struct {
+		Hourly  precipitationForecast
 		Current struct {
 			Temp *float64 `json:"temperature_2m"`
 			Hum  *int     `json:"relative_humidity_2m"`
@@ -228,7 +265,7 @@ func (c Config) weather() (Weather, error) {
 		return Weather{}, fmt.Errorf("天气数据缺失")
 	}
 	conditions := map[int]string{0: "晴", 1: "大部晴朗", 2: "多云", 3: "阴", 45: "雾", 48: "雾凇", 51: "毛毛雨", 53: "毛毛雨", 55: "毛毛雨", 56: "冻毛毛雨", 57: "冻毛毛雨", 61: "小雨", 63: "中雨", 65: "大雨", 66: "冻雨", 67: "冻雨", 71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒", 80: "阵雨", 81: "阵雨", 82: "强阵雨", 85: "阵雪", 86: "强阵雪", 95: "雷暴", 96: "雷暴伴冰雹", 99: "雷暴伴冰雹"}
-	return Weather{Temp: fmt.Sprintf("%.0f°C", *v.Temp), Condition: conditions[*v.Code], Detail: fmt.Sprintf("最高 %.0f°C / 最低 %.0f°C · 湿度 %d%%", *d.Max[0], *d.Min[0], *v.Hum), Sunrise: solarTime(d.Sunrise), Sunset: solarTime(d.Sunset)}, nil
+	return Weather{Temp: fmt.Sprintf("%.0f°C", *v.Temp), Condition: conditions[*v.Code], Detail: fmt.Sprintf("最高 %.0f°C / 最低 %.0f°C · 湿度 %d%%", *d.Max[0], *d.Min[0], *v.Hum), Sunrise: solarTime(d.Sunrise), Sunset: solarTime(d.Sunset), Hourly: result.Hourly}, nil
 }
 
 // Open-Meteo returns local timestamps for the requested timezone.
@@ -236,7 +273,7 @@ func solarTime(events []string) string {
 	if len(events) == 0 {
 		return ""
 	}
-	t, err := time.Parse("2006-01-02T15:04", events[0])
+	t, err := time.Parse(forecastTimeLayout, events[0])
 	if err != nil {
 		return ""
 	}
@@ -432,7 +469,7 @@ func (app *application) dashboard(w http.ResponseWriter, r *http.Request) {
 	if c.YearProgress.Enabled {
 		annual = progressForYear(now)
 	}
-	err := page.Execute(w, map[string]any{"RSS": rss, "RSSStatus": rssStatus, "Tasks": tasks, "TaskStatus": ts, "Annual": annual, "Columns": c.columns(), "Quote": q, "Config": c, "Clock": now.Format(c.Time.Format), "Date": now.Format("2006年1月2日"), "Month": now.Format("2006年1月"), "Weekday": string([]rune("日一二三四五六")[now.Weekday()]), "Today": now.Day(), "Headers": headers, "Weeks": weeks, "Lunar": lunar(now), "MoonPhase": moonPhase(now), "Weather": v, "WeatherStatus": ws, "NoticeGroups": groupNotices(n), "NoteStatus": ns})
+	err := page.Execute(w, map[string]any{"CountdownEvents": c.Countdown.upcoming(now), "RSS": rss, "RSSStatus": rssStatus, "Tasks": tasks, "TaskStatus": ts, "Annual": annual, "Columns": c.columns(), "Quote": q, "Config": c, "Clock": now.Format(c.Time.Format), "Date": now.Format("2006年1月2日"), "Month": now.Format("2006年1月"), "Weekday": string([]rune("日一二三四五六")[now.Weekday()]), "Today": now.Day(), "Headers": headers, "Weeks": weeks, "Lunar": lunar(now), "MoonPhase": moonPhase(now), "Weather": v, "Precipitation": v.Hourly.nextSixHours(now), "WeatherStatus": ws, "NoticeGroups": groupNotices(n), "NoteStatus": ns})
 	if err != nil {
 		log.Print(err)
 	}
