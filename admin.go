@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"elinkdashboard/internal/storage"
+	"elinkdashboard/plugins"
 	"elinkdashboard/plugins/countdown"
 	"elinkdashboard/plugins/ntfy"
 	"elinkdashboard/plugins/rss"
@@ -32,7 +33,7 @@ import (
 
 //go:embed admin.html
 var adminHTML string
-var adminPage = template.Must(template.New("settings").Parse(adminHTML))
+var adminPage = template.Must(plugins.ParseTemplates(template.New("settings"), "settings.html", adminHTML))
 
 type snapshot struct {
 	config  Config
@@ -188,11 +189,9 @@ func readForm(r *http.Request, c Config) (Config, error) {
 			return c, err
 		}
 		c.Layout = layout
-		c.Plugins.Countdown.Enabled = r.FormValue("countdown") == "on"
-		c.Plugins.RSS.Enabled = r.FormValue("rss") == "on"
-		c.Plugins.Todoist.Enabled = r.FormValue("todoist") == "on"
-		c.Plugins.YearProgress.Enabled = r.FormValue("year_progress") == "on"
-		c.Plugins.Time.Enabled = r.FormValue("clock") == "on"
+		for _, plugin := range plugins.All() {
+			plugin.SetEnabled(&c.Plugins, r.PostForm.Get(plugin.ID()) == "on")
+		}
 	}
 	if r.PostForm.Has("page_width") || r.PostForm.Has("page_height") {
 		width, widthErr := strconv.Atoi(r.PostForm.Get("page_width"))
@@ -209,16 +208,16 @@ func readForm(r *http.Request, c Config) (Config, error) {
 	c.Plugins.Time.Format = r.FormValue("format")
 	if r.Form.Has("week_start") {
 		c.Plugins.Calendar.WeekStart = r.FormValue("week_start")
-		c.Plugins.Calendar.Enabled = r.FormValue("calendar") == "on"
+
 		c.Plugins.Calendar.HighlightToday = r.FormValue("highlight_today") == "on"
 	}
-	c.Plugins.Hitokoto.Enabled = r.FormValue("hitokoto") == "on"
+
 	c.Plugins.Hitokoto.Category = r.FormValue("category")
 	if r.PostForm.Has("weather_precipitation_present") {
 		c.Plugins.Weather.Precipitation = r.PostForm.Get("weather_precipitation") == "on"
 	}
 	c.Plugins.Weather.City = strings.TrimSpace(r.FormValue("city"))
-	c.Plugins.Weather.Enabled = r.FormValue("weather") == "on"
+
 	if r.PostForm.Has("event_name") || r.PostForm.Has("event_date") {
 		names, dates := r.PostForm["event_name"], r.PostForm["event_date"]
 		if len(names) != len(dates) {
@@ -243,7 +242,7 @@ func readForm(r *http.Request, c Config) (Config, error) {
 	if r.PostForm.Has("todoist_filter") {
 		c.Plugins.Todoist.Filter = strings.TrimSpace(r.FormValue("todoist_filter"))
 	}
-	c.Plugins.Ntfy.Enabled = r.FormValue("ntfy") == "on"
+
 	if r.PostForm.Has("topic_url") {
 		names, urls := r.PostForm["topic_name"], r.PostForm["topic_url"]
 		if len(names) != len(urls) {

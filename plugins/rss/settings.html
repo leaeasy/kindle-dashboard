@@ -1,0 +1,5 @@
+{{define "rss-settings"}}
+<fieldset><legend>RSS 订阅</legend>
+<label>订阅地址（每行一个）<textarea name="rss_urls" rows="3">{{range .C.Plugins.RSS.URLs}}{{.}}{{"\n"}}{{end}}</textarea></label>
+<label>RSS 刷新间隔（秒）<input name="rss_refresh" type="number" min="1" required value="{{.C.Plugins.RSS.Interval}}"></label></fieldset>
+{{end}}

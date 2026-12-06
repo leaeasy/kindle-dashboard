@@ -1,0 +1,2 @@
+{{define "calendar"}}<table class="{{.Config.Plugins.Calendar.WeekStart}}"><caption>{{.Month}}</caption><thead><tr>{{range .Headers}}<th>{{.}}</th>{{end}}</tr></thead>
+<tbody>{{range .Weeks}}<tr>{{range .}}<td>{{if eq . $.Today}}<span {{if $.Config.Plugins.Calendar.HighlightToday}}class="today" {{end}}aria-current="date">{{.}}</span>{{else if .}}{{.}}{{end}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}

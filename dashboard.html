@@ -44,42 +44,7 @@ main{position:absolute;left:0;top:100%;-webkit-transform-origin:0 0;transform-or
 {{else}}main{left:100%}
 {{template "rotate-css"}}{{end}}
 {{end}}
-</style></head><body><div class="screen"><main>{{range .Columns}}<section class="{{.ID}}" aria-label="{{.Name}}"><div class="stack">{{range .Widgets}}{{if .Enabled}}<div class="module">{{if eq .ID "clock"}}{{template "clock" $}}{{else if eq .ID "weather"}}{{template "weather" $}}{{else if eq .ID "hitokoto"}}{{template "hitokoto" $}}{{else if eq .ID "calendar"}}{{template "calendar" $}}{{else if eq .ID "year_progress"}}{{template "year-progress" $.Annual}}{{else if eq .ID "todoist"}}{{template "tasks" $}}{{else if eq .ID "countdown"}}{{template "countdown" $.CountdownEvents}}{{else if eq .ID "rss"}}{{template "rss" $}}{{else if eq .ID "ntfy"}}{{template "ntfy" $}}{{end}}</div>{{end}}{{end}}</div>{{if eq .ID "right"}}<a class="refresh-page" href="/" aria-label="刷新页面">刷新</a>{{end}}</section>{{end}}</main></div></body></html>
-{{define "clock"}}<div class="clock">{{.Clock}}</div><div class="date">星期{{.Weekday}} · {{.Date}}</div>
-{{if .Lunar}}<div class="lunar">{{.Lunar}}</div>{{end}}<div class="lunar">月相 · {{.MoonPhase}}</div>{{end}}
-{{define "weather"}}<div class="weather"><div class="temp">{{.Weather.Temp}}</div><div class="place">{{.Config.Plugins.Weather.City}}{{with .Weather.Condition}} · {{.}}{{end}}</div>
-{{with .Weather.Detail}}<div class="detail">{{.}}</div>{{end}}
-{{if or .Weather.Sunrise .Weather.Sunset}}<div class="detail">{{with .Weather.Sunrise}}日出 {{.}}{{end}}{{if and .Weather.Sunrise .Weather.Sunset}} · {{end}}{{with .Weather.Sunset}}日落 {{.}}{{end}}</div>{{end}}
-{{if .Config.Plugins.Weather.Precipitation}}{{with .Precipitation}}<div class="precipitation"><h3>未来 6 小时降水概率</h3>
-<div class="rain-hours" style="display:table;table-layout:fixed">{{range .}}<div class="rain-hour"><time>{{.Time}}</time><span class="rain-track" aria-hidden="true"><span class="rain-fill" style="width:{{.Probability}}%"></span></span><strong>{{.Probability}}%</strong></div>{{end}}</div>
-</div>{{end}}{{end}}
-{{with .WeatherStatus}}<div class="status">天气{{.}}</div>{{end}}
-<a class="credit" href="https://open-meteo.com/">天气数据 · Open-Meteo</a></div>{{end}}
-{{define "hitokoto"}}<article class="quote"><h2>每日一言</h2>
-{{if .Quote.Text}}<p>{{.Quote.Text}}</p><footer>{{.Quote.Author}}{{with .Quote.Source}}《{{.}}》{{end}}</footer>{{else}}<div class="status">一言暂不可用</div>{{end}}
-<a class="credit" href="https://hitokoto.cn/">一言 · Hitokoto</a></article>{{end}}
-{{define "calendar"}}<table class="{{.Config.Plugins.Calendar.WeekStart}}"><caption>{{.Month}}</caption><thead><tr>{{range .Headers}}<th>{{.}}</th>{{end}}</tr></thead>
-<tbody>{{range .Weeks}}<tr>{{range .}}<td>{{if eq . $.Today}}<span {{if $.Config.Plugins.Calendar.HighlightToday}}class="today" {{end}}aria-current="date">{{.}}</span>{{else if .}}{{.}}{{end}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}
-{{define "ntfy"}}<div class="notifications"><h2>通知</h2>
-{{with .NoteStatus}}<div class="status">{{.}}</div>{{end}}
-{{range .NoticeGroups}}<article class="note">{{with .Name}}<small>{{.}}</small>{{end}}{{range .Messages}}<div class="notice-message">{{with .Title}}<strong>{{.}}</strong>{{end}}<div>{{.Message}}</div></div>{{end}}</article>{{else}}{{if not .NoteStatus}}<div class="status">暂无通知</div>{{end}}{{end}}</div>{{end}}
-
-{{define "year-progress"}}<article><h2>{{.Year}} 年度进度</h2>
-<p class="year-summary">距元旦还有 <strong>{{.Remaining}}</strong> 天 · 已过 {{.Percent}}%</p>
-<svg class="year-dots" viewBox="0 0 310 120" role="img" aria-label="每行代表一个月，实心为已过日期，双圈为今天，空心为未来日期。">
-{{range .Dots}}<circle cx="{{.X}}" cy="{{.Y}}" r="3.3" stroke="black" fill="{{if .Past}}black{{else}}white{{end}}"/>{{if .Today}}<circle cx="{{.X}}" cy="{{.Y}}" r="1.5" fill="black"/>{{end}}{{end}}</svg></article>{{end}}
-{{define "tasks"}}<article><h2>待办事项</h2>{{with .TaskStatus}}<div class="status">{{.}}</div>{{end}}
-{{range .Tasks}}<div class="note">□ {{.Content}}{{with .Due}} <small>{{.Date}}</small>{{end}}</div>{{else}}{{if not .TaskStatus}}<div class="status">暂无待办事项</div>{{end}}{{end}}</article>{{end}}
-
+</style></head><body><div class="screen"><main>{{range .Columns}}<section class="{{.ID}}" aria-label="{{.Name}}"><div class="stack">{{range .Widgets}}{{if .Enabled}}<div class="module">{{template "plugin-widget" (pluginContext .ID $)}}</div>{{end}}{{end}}</div>{{if eq .ID "right"}}<a class="refresh-page" href="/" aria-label="刷新页面">刷新</a>{{end}}</section>{{end}}</main></div></body></html>
 {{define "rotate-css"}}
 main{position:absolute;top:0;-webkit-transform-origin:0 0;transform-origin:0 0;-webkit-transform:rotate(90deg);transform:rotate(90deg)}
 {{end}}
-
-{{define "rss"}}<article><h2>RSS 订阅</h2>
-{{if .RSSStatus}}<div class="status">{{.RSSStatus}}</div>{{else if .RSS.Failed}}<div class="status">{{.RSS.Failed}} 个订阅更新失败</div>{{end}}
-{{range .RSS.Entries}}<article class="note"><small>{{.Source}}</small><div>{{if .URL}}<a href="{{.URL}}" style="color:inherit">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div></article>{{else}}{{if not .RSSStatus}}<div class="status">暂无文章</div>{{end}}{{end}}
-</article>{{end}}
-
-{{define "countdown"}}<article><h2>事件倒计时</h2>
-{{range .}}<article class="note"><strong>{{.Name}}</strong><time datetime="{{.Date}}">{{.Date}}</time> · {{if .Days}}还有 <b>{{.Days}}</b> 天{{else}}今天{{end}}</article>
-{{else}}<div class="status">暂无即将到来的事件</div>{{end}}</article>{{end}}

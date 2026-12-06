@@ -1,0 +1,4 @@
+{{define "year-progress"}}{{with .Annual}}<article><h2>{{.Year}} 年度进度</h2>
+<p class="year-summary">距元旦还有 <strong>{{.Remaining}}</strong> 天 · 已过 {{.Percent}}%</p>
+<svg class="year-dots" viewBox="0 0 310 120" role="img" aria-label="每行代表一个月，实心为已过日期，双圈为今天，空心为未来日期。">
+{{range .Dots}}<circle cx="{{.X}}" cy="{{.Y}}" r="3.3" stroke="black" fill="{{if .Past}}black{{else}}white{{end}}"/>{{if .Today}}<circle cx="{{.X}}" cy="{{.Y}}" r="1.5" fill="black"/>{{end}}{{end}}</svg></article>{{end}}{{end}}

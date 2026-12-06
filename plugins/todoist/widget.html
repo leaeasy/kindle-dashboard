@@ -1,0 +1,2 @@
+{{define "tasks"}}<article><h2>待办事项</h2>{{with .TaskStatus}}<div class="status">{{.}}</div>{{end}}
+{{range .Tasks}}<div class="note">□ {{.Content}}{{with .Due}} <small>{{.Date}}</small>{{end}}</div>{{else}}{{if not .TaskStatus}}<div class="status">暂无待办事项</div>{{end}}{{end}}</article>{{end}}

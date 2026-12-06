@@ -1,0 +1,7 @@
+{{define "weather-settings"}}
+<fieldset><legend>天气</legend>
+<input type="hidden" name="weather_precipitation_present" value="1">
+<label><input type="checkbox" name="weather_precipitation" {{if .C.Plugins.Weather.Precipitation}}checked{{end}}> 显示未来 6 小时降水概率</label>
+<label>城市<input name="city" value="{{.C.Plugins.Weather.City}}"></label><label>纬度<input type="number" step="any" min="-90" max="90" required name="latitude" value="{{.C.Plugins.Weather.Latitude}}"></label><label>经度<input type="number" step="any" min="-180" max="180" required name="longitude" value="{{.C.Plugins.Weather.Longitude}}"></label>
+<label>天气刷新间隔（秒）<input type="number" min="1" required name="weather_refresh" value="{{.C.Plugins.Weather.Refresh}}"></label></fieldset>
+{{end}}

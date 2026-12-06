@@ -1,0 +1,7 @@
+{{define "ntfy-settings"}}
+<fieldset><legend>ntfy 通知</legend>
+<div id="topics">{{range .C.Plugins.Ntfy.NamedTopics}}<div class="topic-row"><label>显示名称<input name="topic_name" value="{{.Name}}"></label><label>主题 URL<input type="url" name="topic_url" value="{{.URL}}"></label></div>{{end}}
+<div class="topic-row"><label>显示名称<input name="topic_name"></label><label>主题 URL<input type="url" name="topic_url"></label></div></div>
+<button type="button" data-add-row="topics">添加主题</button>
+<label>通知刷新间隔（秒）<input type="number" min="1" required name="ntfy_refresh" value="{{.C.Plugins.Ntfy.Refresh}}"></label></fieldset>
+{{end}}

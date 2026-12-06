@@ -1,0 +1,3 @@
+{{define "countdown"}}<article><h2>事件倒计时</h2>
+{{range .CountdownEvents}}<article class="note"><strong>{{.Name}}</strong><time datetime="{{.Date}}">{{.Date}}</time> · {{if .Days}}还有 <b>{{.Days}}</b> 天{{else}}今天{{end}}</article>
+{{else}}<div class="status">暂无即将到来的事件</div>{{end}}</article>{{end}}

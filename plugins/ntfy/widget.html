@@ -1,0 +1,3 @@
+{{define "ntfy"}}<div class="notifications"><h2>通知</h2>
+{{with .NoteStatus}}<div class="status">{{.}}</div>{{end}}
+{{range .NoticeGroups}}<article class="note">{{with .Name}}<small>{{.}}</small>{{end}}{{range .Messages}}<div class="notice-message">{{with .Title}}<strong>{{.}}</strong>{{end}}<div>{{.Message}}</div></div>{{end}}</article>{{else}}{{if not .NoteStatus}}<div class="status">暂无通知</div>{{end}}{{end}}</div>{{end}}

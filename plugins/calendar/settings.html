@@ -1,0 +1,6 @@
+{{define "calendar-settings"}}
+<fieldset><legend>月历</legend>
+
+<label>每周起始日<select name="week_start"><option value="monday" {{if eq .C.Plugins.Calendar.WeekStart "monday"}}selected{{end}}>周一</option><option value="sunday" {{if eq .C.Plugins.Calendar.WeekStart "sunday"}}selected{{end}}>周日</option></select></label>
+<label><input type="checkbox" name="highlight_today" {{if .C.Plugins.Calendar.HighlightToday}}checked{{end}}> 黑底高亮今天</label></fieldset>
+{{end}}

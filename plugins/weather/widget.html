@@ -1,0 +1,8 @@
+{{define "weather"}}<div class="weather"><div class="temp">{{.Weather.Temp}}</div><div class="place">{{.Config.Plugins.Weather.City}}{{with .Weather.Condition}} · {{.}}{{end}}</div>
+{{with .Weather.Detail}}<div class="detail">{{.}}</div>{{end}}
+{{if or .Weather.Sunrise .Weather.Sunset}}<div class="detail">{{with .Weather.Sunrise}}日出 {{.}}{{end}}{{if and .Weather.Sunrise .Weather.Sunset}} · {{end}}{{with .Weather.Sunset}}日落 {{.}}{{end}}</div>{{end}}
+{{if .Config.Plugins.Weather.Precipitation}}{{with .Precipitation}}<div class="precipitation"><h3>未来 6 小时降水概率</h3>
+<div class="rain-hours" style="display:table;table-layout:fixed">{{range .}}<div class="rain-hour"><time>{{.Time}}</time><span class="rain-track" aria-hidden="true"><span class="rain-fill" style="width:{{.Probability}}%"></span></span><strong>{{.Probability}}%</strong></div>{{end}}</div>
+</div>{{end}}{{end}}
+{{with .WeatherStatus}}<div class="status">天气{{.}}</div>{{end}}
+<a class="credit" href="https://open-meteo.com/">天气数据 · Open-Meteo</a></div>{{end}}

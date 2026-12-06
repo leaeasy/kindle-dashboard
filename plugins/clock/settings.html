@@ -1,0 +1,4 @@
+{{define "clock-settings"}}
+<fieldset><legend>时间</legend>
+<label>时区<input required name="timezone" value="{{.C.Plugins.Time.Timezone}}"></label><label>时间格式（例如 15:04 或 03:04 PM）<input required name="format" value="{{.C.Plugins.Time.Format}}"></label></fieldset>
+{{end}}

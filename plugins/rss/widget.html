@@ -1,0 +1,4 @@
+{{define "rss"}}<article><h2>RSS 订阅</h2>
+{{if .RSSStatus}}<div class="status">{{.RSSStatus}}</div>{{else if .RSS.Failed}}<div class="status">{{.RSS.Failed}} 个订阅更新失败</div>{{end}}
+{{range .RSS.Entries}}<article class="note"><small>{{.Source}}</small><div>{{if .URL}}<a href="{{.URL}}" style="color:inherit">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div></article>{{else}}{{if not .RSSStatus}}<div class="status">暂无文章</div>{{end}}{{end}}
+</article>{{end}}

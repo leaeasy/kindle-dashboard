@@ -103,6 +103,10 @@ func TestAdminSave(t *testing.T) {
 	view := httptest.NewRecorder()
 	a.dashboard(view, httptest.NewRequest("GET", "/", nil))
 	html := view.Body.String()
+	if !strings.Contains(html, "年度进度") || !strings.Contains(html, "旅行") {
+		t.Fatal("registered widgets did not render through dashboard")
+	}
+
 	if !strings.Contains(html, `content="width=825"`) || !strings.Contains(html, "transform:rotate(90deg)") {
 		t.Fatal("portrait viewport or page rotation missing")
 	}

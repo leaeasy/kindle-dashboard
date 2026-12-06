@@ -1,0 +1,2 @@
+{{define "clock"}}<div class="clock">{{.Clock}}</div><div class="date">星期{{.Weekday}} · {{.Date}}</div>
+{{if .Lunar}}<div class="lunar">{{.Lunar}}</div>{{end}}<div class="lunar">月相 · {{.MoonPhase}}</div>{{end}}

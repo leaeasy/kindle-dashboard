@@ -24,7 +24,7 @@ import (
 //go:embed dashboard.html
 var markup string
 
-var page = template.Must(template.New("dashboard").Parse(markup))
+var page = template.Must(plugins.ParseTemplates(template.New("dashboard"), "widget.html", markup))
 
 type Resolution struct {
 	Width, Height int

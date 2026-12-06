@@ -1,0 +1,8 @@
+{{define "countdown-settings"}}
+<fieldset><legend>事件倒计时</legend>
+<div id="countdown-events">{{range .C.Plugins.Countdown.Events}}<div class="topic-row"><label>事件名称<input name="event_name" value="{{.Name}}"></label><label>日期<input type="date" name="event_date" value="{{.Date}}"></label></div>{{end}}
+<div class="topic-row"><label>事件名称<input name="event_name"></label><label>日期<input type="date" name="event_date"></label></div></div>
+<button type="button" data-add-row="countdown-events">添加事件</button>
+<p style="font-weight:normal">清空某一行的名称和日期后保存，即可移除该事件。</p>
+</fieldset>
+{{end}}

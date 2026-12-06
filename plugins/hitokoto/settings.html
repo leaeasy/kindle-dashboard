@@ -1,0 +1,4 @@
+{{define "hitokoto-settings"}}
+<fieldset><legend>每日一言</legend>
+<label>句子类别<select name="category"><option value="d" {{if eq .C.Plugins.Hitokoto.Category "d"}}selected{{end}}>文学</option><option value="i" {{if eq .C.Plugins.Hitokoto.Category "i"}}selected{{end}}>诗词</option><option value="" {{if eq .C.Plugins.Hitokoto.Category ""}}selected{{end}}>全部</option></select></label></fieldset>
+{{end}}
