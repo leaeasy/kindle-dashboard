@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -76,8 +77,11 @@ func (a *application) activate(c Config, loc *time.Location) {
 }
 func (a *application) current() *snapshot { a.mu.RLock(); defer a.mu.RUnlock(); return a.state }
 func validate(c Config) (*time.Location, error) {
+	if c.Resolution.Width < 0 || c.Resolution.Height < 0 {
+		return nil, fmt.Errorf("页面宽度和高度须为正整数")
+	}
 	switch c.Orientation {
-	case "landscape", "portrait", "auto":
+	case "landscape", "landscape_90", "landscape_270", "portrait", "auto":
 	default:
 		return nil, fmt.Errorf("主页方向请选择横屏、竖屏或自动")
 	}
@@ -109,6 +113,7 @@ func validate(c Config) (*time.Location, error) {
 	return time.LoadLocation(c.Time.Timezone)
 }
 func saveConfig(path string, c Config) error {
+	c.Resolution = c.Canvas()
 	cols := c.Layout.columns()
 	c.Layout = Layout{Left: cols[0], Right: cols[1]}
 	data, err := yaml.Marshal(c)
@@ -143,6 +148,14 @@ func readForm(r *http.Request, c Config) (Config, error) {
 		c.Todoist.Enabled = r.FormValue("todoist") == "on"
 		c.YearProgress.Enabled = r.FormValue("year_progress") == "on"
 		c.Time.Enabled = r.FormValue("clock") == "on"
+	}
+	if r.PostForm.Has("page_width") || r.PostForm.Has("page_height") {
+		width, widthErr := strconv.Atoi(r.PostForm.Get("page_width"))
+		height, heightErr := strconv.Atoi(r.PostForm.Get("page_height"))
+		if widthErr != nil || heightErr != nil || width < 1 || height < 1 {
+			return c, fmt.Errorf("页面宽度和高度须为正整数")
+		}
+		c.Resolution = Resolution{Width: width, Height: height}
 	}
 	if r.PostForm.Has("orientation") {
 		c.Orientation = r.FormValue("orientation")
@@ -219,8 +232,18 @@ func (a *application) admin(w http.ResponseWriter, r *http.Request) {
 	message := ""
 	if r.Method == "POST" {
 		r.Body = http.MaxBytesReader(w, r.Body, 16384)
-		if err := r.ParseForm(); err != nil || r.PostForm.Get("csrf") != a.csrf {
-			http.Error(w, "请求无效", 403)
+		if err := r.ParseForm(); err != nil {
+			var limit *http.MaxBytesError
+			if errors.As(err, &limit) {
+				http.Error(w, "配置表单超过大小限制", http.StatusRequestEntityTooLarge)
+			} else {
+				http.Error(w, "无法读取配置表单，请重新打开后台后再提交", http.StatusBadRequest)
+			}
+			return
+		}
+		if r.PostForm.Get("csrf") != a.csrf {
+			w.WriteHeader(http.StatusForbidden)
+			a.renderAdmin(w, c, "此表单已失效，已载入当前配置。请重新填写要修改的项目后保存。")
 			return
 		}
 		var err error
@@ -250,6 +273,10 @@ func (a *application) admin(w http.ResponseWriter, r *http.Request) {
 	} else if r.URL.Query().Get("saved") == "1" {
 		message = "配置已保存，将在下一次页面刷新时显示。"
 	}
+	a.renderAdmin(w, c, message)
+}
+
+func (a *application) renderAdmin(w http.ResponseWriter, c Config, message string) {
 	if err := adminPage.Execute(w, map[string]any{"Columns": c.columns(), "C": c, "CSRF": a.csrf, "Message": message}); err != nil {
 		log.Print(err)
 	}

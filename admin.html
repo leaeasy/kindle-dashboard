@@ -5,8 +5,14 @@
 <fieldset><legend>展示布局</legend>
 <label>主页方向<select name="orientation">
 <option value="landscape" {{if eq .C.Orientation "landscape"}}selected{{end}}>横屏 · 原始方向</option>
-<option value="portrait" {{if eq .C.Orientation "portrait"}}selected{{end}}>竖屏 · 顺时针旋转 90°</option>
+<option value="landscape_90" {{if eq .C.Orientation "landscape_90" "portrait"}}selected{{end}}>横屏 · 顺时针 90°</option>
+<option value="landscape_270" {{if eq .C.Orientation "landscape_270"}}selected{{end}}>横屏 · 顺时针 270°</option>
 <option value="auto" {{if eq .C.Orientation "auto"}}selected{{end}}>自动 · 跟随屏幕方向</option></select></label>
+<div class="topic-row">
+<label>页面宽度（px）<input type="number" name="page_width" min="1" required value="{{.C.Canvas.Width}}"></label>
+<label>页面高度（px）<input type="number" name="page_height" min="1" required value="{{.C.Canvas.Height}}"></label>
+</div>
+<div>填写旋转前的尺寸。自动模式下，宽高作为页面尺寸上限。</div>
 <input type="hidden" name="layout" value="1"><div>勾选要显示的栏目，拖动调整位置，或使用移动按钮。</div>
 <div class="board">{{range .Columns}}{{$lane:=.ID}}<div class="lane"><h3>{{.Name}}</h3><div class="items" data-lane="{{.ID}}">
 {{range .Widgets}}<div class="card" draggable="true"><input type="hidden" name="{{$lane}}" value="{{.ID}}"><label><input type="checkbox" name="{{.ID}}" {{if .Enabled}}checked{{end}}> {{.Name}}</label>

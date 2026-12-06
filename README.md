@@ -52,4 +52,6 @@ docker compose up -d --build
 
 在 `config.yaml` 的 `todoist.api_token` 中填入 Todoist 个人 API 令牌，设置 `todoist.enabled: true` 后重启服务。Docker 部署修改 `data/config.yaml` 并运行 `docker compose restart dashboard`。令牌字段留空时读取环境变量 `TODOIST_API_TOKEN`。在后台的“展示布局”勾选“待办事项”并保存，即可移动和排序。默认展示今天到期或已逾期的未完成任务，最多五条。后台支持修改 Todoist 英文筛选表达式，留空即可从全部未完成任务中取前五条。按页面配置的刷新间隔轮询，任务在 Todoist 中管理。
 
-后台“展示布局 → 主页方向”可选择横屏（1448 × 1072）、竖屏（1072 × 1448）或自动跟随浏览器方向。YAML 顶层字段 `orientation` 对应 `landscape`、`portrait`、`auto`，默认横屏。竖屏将整个双栏页面顺时针旋转 90°，文字、月历和刷新按钮随页面一起转动。自动模式在竖向视口应用同样的旋转。
+后台“展示布局 → 主页方向”支持原始方向、横屏顺时针 90°、横屏顺时针 270° 和自动。YAML 字段 `orientation` 分别为 `landscape`（默认）、`landscape_90`、`landscape_270` 和 `auto`。两种横屏角度都会整体旋转双栏页面，旋转后的宽、高互换。旧值 `portrait` 仍按 90° 显示。
+
+在后台“展示布局”填写页面宽高，或在 YAML 设置 `resolution.width` 和 `resolution.height`，单位为 CSS 像素，填写旋转前的尺寸。默认是 1448 × 1072。自动模式将这组尺寸用作上限，并随视口方向切换。

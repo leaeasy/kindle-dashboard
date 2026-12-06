@@ -1,13 +1,15 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width={{if eq .Config.Orientation "portrait"}}1072{{else if eq .Config.Orientation "auto"}}device-width{{else}}1448{{end}}">
+<meta name="viewport" content="width={{if eq .Config.Orientation "portrait" "landscape_90" "landscape_270"}}{{.Config.Canvas.Height}}{{else if eq .Config.Orientation "auto"}}device-width{{else}}{{.Config.Canvas.Width}}{{end}}">
 <meta http-equiv="refresh" content="{{.Config.Refresh}}">
 <title>Kindle 日历</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;background:white;color:black;font-family:"Times New Roman","Songti SC","Noto Serif CJK SC",serif}
-main{display:table;table-layout:fixed;width:1448px;height:1072px}
-section{display:table-cell;vertical-align:top;padding:36px 36px}
-.stack{height:1000px;overflow:auto}.left{width:640px;padding-left:52px;border-right:2px solid black}
+html,body,.stack{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar,.stack::-webkit-scrollbar{display:none;width:0;height:0}
+main{display:table;table-layout:fixed;width:{{.Config.Canvas.Width}}px;height:{{.Config.Canvas.Height}}px}
+section{display:table-cell;vertical-align:top;padding:36px;overflow-wrap:break-word}
+.stack{height:calc({{.Config.Canvas.Height}}px - 72px);overflow:auto}.left{width:44.2%;padding-left:52px;border-right:2px solid black}
 .clock{font-size:108px;line-height:1.1;font-weight:bold;letter-spacing:-3px}
 .date{margin-top:16px;font-size:29px}.lunar,.detail,.status{font-size:24px;margin-top:12px}
 .module+.module{margin-top:32px;border-top:1px solid black;padding-top:24px}
@@ -21,20 +23,25 @@ h2{margin:0 0 14px}.note{padding:10px 0;border-bottom:1px dotted black;font-size
 .notice-message+.notice-message{margin-top:8px}.note strong,.note div{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quote p{font-size:30px;line-height:1.55;margin:0;overflow-wrap:break-word}.quote footer{font-size:21px;margin-top:12px;text-align:right}
 .year-dots{display:block;width:100%;height:auto;margin:14px 0}.year-summary{font-size:24px;margin:0}
-.right{position:relative}.right .stack{height:940px}
+.right{position:relative}.right .stack{height:calc({{.Config.Canvas.Height}}px - 132px)}
 .refresh-page{position:absolute;right:24px;bottom:12px;display:block;padding:10px 20px;border:1px solid black;background:white;color:black;font-size:22px;line-height:26px;text-decoration:none}
 .refresh-page:focus,.refresh-page:active{background:black;color:white}
-.screen{position:relative;overflow:hidden;width:1448px;height:1072px}
+.screen{position:relative;overflow:hidden;width:{{.Config.Canvas.Width}}px;height:{{.Config.Canvas.Height}}px}
 {{if eq .Config.Orientation "auto"}}
-.screen{width:100vw;height:100vh}
-main{width:100vw;height:100vh}.left{width:44.2%}.stack{height:calc(100vh - 72px)}.right .stack{height:calc(100vh - 132px)}
+.screen,main{width:min(100vw,{{.Config.Canvas.Width}}px);height:min(100vh,{{.Config.Canvas.Height}}px)}
+.stack{height:calc(min(100vh,{{.Config.Canvas.Height}}px) - 72px)}.right .stack{height:calc(min(100vh,{{.Config.Canvas.Height}}px) - 132px)}
 @media (orientation:portrait){
-main{width:100vh;height:100vw;left:100vw}.stack{height:calc(100vw - 72px)}.right .stack{height:calc(100vw - 132px)}
+.screen{width:min(100vw,{{.Config.Canvas.Height}}px);height:min(100vh,{{.Config.Canvas.Width}}px)}
+main{width:min(100vh,{{.Config.Canvas.Width}}px);height:min(100vw,{{.Config.Canvas.Height}}px);left:100%}
+.stack{height:calc(min(100vw,{{.Config.Canvas.Height}}px) - 72px)}.right .stack{height:calc(min(100vw,{{.Config.Canvas.Height}}px) - 132px)}
 {{template "rotate-css"}}
 }
-{{else if eq .Config.Orientation "portrait"}}
-.screen{width:1072px;height:1448px}main{left:1072px}
-{{template "rotate-css"}}
+{{else if eq .Config.Orientation "portrait" "landscape_90" "landscape_270"}}
+.screen{width:{{.Config.Canvas.Height}}px;height:{{.Config.Canvas.Width}}px}
+{{if eq .Config.Orientation "landscape_270"}}
+main{position:absolute;left:0;top:100%;-webkit-transform-origin:0 0;transform-origin:0 0;-webkit-transform:rotate(270deg);transform:rotate(270deg)}
+{{else}}main{left:100%}
+{{template "rotate-css"}}{{end}}
 {{end}}
 </style></head><body><div class="screen"><main>{{range .Columns}}<section class="{{.ID}}" aria-label="{{.Name}}"><div class="stack">{{range .Widgets}}{{if .Enabled}}<div class="module">{{if eq .ID "clock"}}{{template "clock" $}}{{else if eq .ID "weather"}}{{template "weather" $}}{{else if eq .ID "hitokoto"}}{{template "hitokoto" $}}{{else if eq .ID "calendar"}}{{template "calendar" $}}{{else if eq .ID "year_progress"}}{{template "year-progress" $.Annual}}{{else if eq .ID "todoist"}}{{template "tasks" $}}{{else if eq .ID "ntfy"}}{{template "ntfy" $}}{{end}}</div>{{end}}{{end}}</div>{{if eq .ID "right"}}<a class="refresh-page" href="/" aria-label="刷新页面">刷新</a>{{end}}</section>{{end}}</main></div></body></html>
 {{define "clock"}}<div class="clock">{{.Clock}}</div><div class="date">星期{{.Weekday}} · {{.Date}}</div>

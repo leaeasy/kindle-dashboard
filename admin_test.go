@@ -34,6 +34,8 @@ func TestAdminSave(t *testing.T) {
 	form["topic_name"] = []string{"家庭提醒", ""}
 	form["topic_url"] = []string{"https://ntfy.example/home", ""}
 	form.Set("orientation", "portrait")
+	form.Set("page_width", "1200")
+	form.Set("page_height", "825")
 	form["left"] = []string{"ntfy", "calendar", "year_progress", "todoist"}
 	form.Set("year_progress", "on")
 	form["right"] = []string{"weather", "hitokoto", "clock"}
@@ -54,6 +56,11 @@ func TestAdminSave(t *testing.T) {
 		t.Fatal("invalid orientation accepted")
 	}
 	form.Set("orientation", "portrait")
+	form.Set("page_width", "0")
+	if post() != 400 || a.current().config.Canvas().Width != 1200 {
+		t.Fatal("invalid width accepted")
+	}
+	form.Set("page_width", "1200")
 	form.Set("refresh", "0")
 	if post() != 400 || a.current().config.Refresh != 37 {
 		t.Fatal("invalid refresh accepted")
@@ -62,7 +69,7 @@ func TestAdminSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = yaml.Unmarshal(data, &c); err != nil || c.Orientation != "portrait" || c.Admin.Password != "test-password" || c.Refresh != 37 || c.Calendar.WeekStart != "sunday" || !c.Calendar.Enabled || c.Calendar.HighlightToday {
+	if err = yaml.Unmarshal(data, &c); err != nil || c.Resolution != (Resolution{Width: 1200, Height: 825}) || c.Orientation != "portrait" || c.Admin.Password != "test-password" || c.Refresh != 37 || c.Calendar.WeekStart != "sunday" || !c.Calendar.Enabled || c.Calendar.HighlightToday {
 		t.Fatal("persisted settings differ")
 	}
 	if len(c.Ntfy.Channels) != 1 || c.Ntfy.Channels[0] != (NtfyTopic{Name: "家庭提醒", URL: "https://ntfy.example/home"}) {
@@ -74,7 +81,7 @@ func TestAdminSave(t *testing.T) {
 	view := httptest.NewRecorder()
 	a.dashboard(view, httptest.NewRequest("GET", "/", nil))
 	html := view.Body.String()
-	if !strings.Contains(html, `content="width=1072"`) || !strings.Contains(html, "transform:rotate(90deg)") {
+	if !strings.Contains(html, `content="width=825"`) || !strings.Contains(html, "transform:rotate(90deg)") {
 		t.Fatal("portrait viewport or page rotation missing")
 	}
 	right := strings.Index(html, `<section class="right"`)
@@ -298,5 +305,35 @@ func TestAdjacentNoticeGroups(t *testing.T) {
 			t.Fatal("message missing or reordered")
 		}
 		last = i
+	}
+}
+
+func TestLandscapeRotations(t *testing.T) {
+	for mode, angle := range map[string]string{"landscape_90": "90deg", "landscape_270": "270deg", "portrait": "90deg"} {
+		var c Config
+		c.Orientation = mode
+		c.Resolution = Resolution{Width: 1200, Height: 825}
+		var out strings.Builder
+		if err := page.Execute(&out, map[string]any{"Config": c}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "transform:rotate("+angle+")") || !strings.Contains(out.String(), `content="width=825"`) {
+			t.Errorf("wrong rotation or viewport for %s", mode)
+		}
+	}
+}
+
+func TestStaleAdminForm(t *testing.T) {
+	var c Config
+	c.Admin.Password = "test-password"
+	a := newApp("", c, time.UTC)
+	form := url.Values{"csrf": {"old-token"}, "page_width": {"1200"}, "page_height": {"825"}}
+	r := httptest.NewRequest("POST", "/admin", strings.NewReader(form.Encode()))
+	r.SetBasicAuth("admin", c.Admin.Password)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	a.admin(w, r)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), a.csrf) || !strings.Contains(w.Body.String(), "此表单已失效") || a.current().config.Resolution != (Resolution{}) {
+		t.Fatal("stale submission did not return a fresh form with current settings")
 	}
 }

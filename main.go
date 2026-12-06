@@ -69,8 +69,24 @@ type NtfyTopic struct {
 	URL  string `yaml:"url"`
 }
 
+type Resolution struct {
+	Width, Height int
+}
+
+func (c Config) Canvas() Resolution {
+	size := c.Resolution
+	if size.Width == 0 {
+		size.Width = 1448
+	}
+	if size.Height == 0 {
+		size.Height = 1072
+	}
+	return size
+}
+
 type Config struct {
 	Orientation string `yaml:"orientation"`
+	Resolution  Resolution
 	Todoist     struct {
 		APIToken string `yaml:"api_token"`
 		Enabled  bool

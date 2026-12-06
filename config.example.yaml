@@ -1,5 +1,8 @@
 listen: ":8080"
 orientation: landscape
+resolution:
+  width: 1448
+  height: 1072
 refresh_seconds: 60
 admin:
   password: ""  # 复制后设置自己的后台密码
