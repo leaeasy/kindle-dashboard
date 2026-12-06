@@ -12,6 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"elinkdashboard/internal/httpfetch"
+	"elinkdashboard/plugins"
+	"elinkdashboard/plugins/calendar"
+	"elinkdashboard/plugins/clock"
+	"elinkdashboard/plugins/countdown"
+	"elinkdashboard/plugins/ntfy"
+	"elinkdashboard/plugins/rss"
+	"elinkdashboard/plugins/weather"
+	"elinkdashboard/plugins/yearprogress"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -25,8 +35,8 @@ func TestAdminSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Admin.Password = "test-password"
-	c.Weather.Enabled = false
-	c.Ntfy.Enabled = false
+	c.Plugins.Weather.Enabled = false
+	c.Plugins.Ntfy.Enabled = false
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	a := newApp(path, c, time.UTC)
 	form := url.Values{"csrf": {a.csrf}, "refresh": {"37"}, "week_start": {"sunday"}, "calendar": {"on"}, "weather_refresh": {"600"}, "ntfy_refresh": {"60"}, "timezone": {"Asia/Shanghai"}, "format": {"15:04"}, "latitude": {"30"}, "longitude": {"114"}}
@@ -72,16 +82,22 @@ func TestAdminSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = yaml.Unmarshal(data, &c); err != nil || c.Resolution != (Resolution{Width: 1200, Height: 825}) || c.Orientation != "portrait" || c.Admin.Password != "test-password" || c.Refresh != 37 || c.Calendar.WeekStart != "sunday" || !c.Calendar.Enabled || c.Calendar.HighlightToday {
+	if err = yaml.Unmarshal(data, &c); err != nil || c.Resolution != (Resolution{Width: 1200, Height: 825}) || c.Orientation != "portrait" || c.Admin.Password != "test-password" || c.Refresh != 37 || c.Plugins.Calendar.WeekStart != "sunday" || !c.Plugins.Calendar.Enabled || c.Plugins.Calendar.HighlightToday {
 		t.Fatal("persisted settings differ")
 	}
-	if len(c.Ntfy.Channels) != 1 || c.Ntfy.Channels[0] != (NtfyTopic{Name: "家庭提醒", URL: "https://ntfy.example/home"}) {
+	if len(c.Plugins.Ntfy.Channels) != 1 || c.Plugins.Ntfy.Channels[0] != (ntfy.Topic{Name: "家庭提醒", URL: "https://ntfy.example/home"}) {
 		t.Fatal("named topic not persisted")
 	}
-	if !c.Countdown.Enabled || len(c.Countdown.Events) != 1 || c.Countdown.Events[0] != (CountdownEvent{Name: "旅行", Date: "2099-01-01"}) {
+	if len(c.Plugins.Countdown.Events) != 0 {
+		t.Fatal("events embedded in YAML")
+	}
+	if err := c.loadStorage(path); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Plugins.Countdown.Enabled || len(c.Plugins.Countdown.Events) != 1 || c.Plugins.Countdown.Events[0] != (countdown.Event{Name: "旅行", Date: "2099-01-01"}) {
 		t.Fatal("countdown not persisted")
 	}
-	if strings.Join(c.Layout.Right, ",") != "weather,hitokoto,clock" || !c.Time.Enabled {
+	if strings.Join(c.Layout.Right, ",") != "weather,hitokoto,clock" || !c.Plugins.Time.Enabled {
 		t.Fatal("layout not persisted")
 	}
 	view := httptest.NewRecorder()
@@ -109,12 +125,12 @@ func TestAdminSave(t *testing.T) {
 }
 func TestReferenceDate(t *testing.T) {
 	d := time.Date(2026, 12, 5, 21, 5, 0, 0, time.UTC)
-	headers, weeks := calendar(d, "sunday")
+	headers, weeks := calendar.Month(d, "sunday")
 	if headers[0] != "日" || weeks[0][6] != 5 {
 		t.Fatal("Sunday calendar misaligned")
 	}
-	headers, weeks = calendar(d, "monday")
-	if headers[0] != "一" || lunar(d) != "农历十月廿七" || weeks[0][5] != 5 {
+	headers, weeks = calendar.Month(d, "monday")
+	if headers[0] != "一" || clock.Lunar(d) != "农历十月廿七" || weeks[0][5] != 5 {
 		t.Fatal("reference date mismatch")
 	}
 }
@@ -124,13 +140,13 @@ type quoteTransport func(*http.Request) (*http.Response, error)
 func (f quoteTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func TestQuoteOnDashboardRefresh(t *testing.T) {
 	var c Config
-	c.Hitokoto.Enabled = true
-	c.Hitokoto.Category = "d"
+	c.Plugins.Hitokoto.Enabled = true
+	c.Plugins.Hitokoto.Category = "d"
 	a := newApp("", c, time.UTC)
 	calls := 0
-	original := client.Transport
-	defer func() { client.Transport = original }()
-	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+	original := httpfetch.Client.Transport
+	defer func() { httpfetch.Client.Transport = original }()
+	httpfetch.Client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.URL.Host != "v1.hitokoto.cn" || r.URL.Query().Get("c") != "d" {
 			t.Fatalf("unexpected request %s", r.URL)
@@ -144,7 +160,7 @@ func TestQuoteOnDashboardRefresh(t *testing.T) {
 			t.Fatal("missing fresh quote")
 		}
 	}
-	c.Hitokoto.Enabled = false
+	c.Plugins.Hitokoto.Enabled = false
 	a.activate(c, time.UTC)
 	w := httptest.NewRecorder()
 	a.dashboard(w, httptest.NewRequest("GET", "/", nil))
@@ -193,7 +209,7 @@ func TestAnnualProgress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := progressForYear(d)
+		p := yearprogress.ForYear(d)
 		if p.Remaining != tc.left || len(p.Dots) != tc.total || p.Percent != tc.percent || !p.Dots[d.YearDay()-1].Today {
 			t.Errorf("incorrect progress for %s", tc.date)
 		}
@@ -207,9 +223,9 @@ func TestAnnualProgress(t *testing.T) {
 }
 
 func TestSolarTimes(t *testing.T) {
-	original := client.Transport
-	defer func() { client.Transport = original }()
-	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+	original := httpfetch.Client.Transport
+	defer func() { httpfetch.Client.Transport = original }()
+	httpfetch.Client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
 		q := r.URL.Query()
 		if r.URL.Host == "api.open-meteo.com" && q.Get("hourly") != "precipitation_probability" {
 			t.Fatal("missing precipitation forecast parameter")
@@ -221,8 +237,9 @@ func TestSolarTimes(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	var c Config
-	c.Time.Timezone = "Asia/Shanghai"
-	weather, err := c.weather()
+	c.Plugins.Time.Timezone = "Asia/Shanghai"
+	c.Plugins.Weather.Precipitation = true
+	weather, err := c.Plugins.Weather.Fetch(c.Plugins.Time.Timezone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +252,7 @@ func TestSolarTimes(t *testing.T) {
 
 func TestMoonPhase(t *testing.T) {
 	for day, want := range map[int]string{6: "新月", 10: "娥眉月", 14: "上弦月", 17: "盈凸月", 21: "满月", 25: "亏凸月", 28: "下弦月", 2: "残月"} {
-		got := moonPhase(time.Date(2000, 1, day, 0, 0, 0, 0, time.UTC))
+		got := clock.MoonPhase(time.Date(2000, 1, day, 0, 0, 0, 0, time.UTC))
 		if got != want {
 			t.Errorf("January %d: got %s, want %s", day, got, want)
 		}
@@ -244,12 +261,12 @@ func TestMoonPhase(t *testing.T) {
 
 func TestMultiTopicPolling(t *testing.T) {
 	var c Config
-	c.Ntfy.Topic = "https://ntfy.example/base/one"
-	c.Ntfy.Topics = []string{" https://ntfy.example/base/two/ ", c.Ntfy.Topic}
-	c.Ntfy.Channels = []NtfyTopic{{Name: "家庭提醒", URL: "https://ntfy.example/base/two"}}
-	original := client.Transport
-	defer func() { client.Transport = original }()
-	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+	c.Plugins.Ntfy.Topic = "https://ntfy.example/base/one"
+	c.Plugins.Ntfy.Topics = []string{" https://ntfy.example/base/two/ ", c.Plugins.Ntfy.Topic}
+	c.Plugins.Ntfy.Channels = []ntfy.Topic{{Name: "家庭提醒", URL: "https://ntfy.example/base/two"}}
+	original := httpfetch.Client.Transport
+	defer func() { httpfetch.Client.Transport = original }()
+	httpfetch.Client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path != "/base/one,two/json" || r.URL.Query().Get("poll") != "1" {
 			t.Fatal(r.URL)
 		}
@@ -257,35 +274,35 @@ func TestMultiTopicPolling(t *testing.T) {
 {"event":"message","topic":"two","time":2}`
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	notes, err := c.notices()
+	notes, err := c.Plugins.Ntfy.Fetch()
 	if err != nil || len(notes) != 2 || notes[0].DisplayName != "家庭提醒" || notes[1].Topic != "one" {
 		t.Fatal(notes, err)
 	}
-	c.Ntfy.Topics = []string{"https://other.example/two"}
-	if _, err := c.subscriptionURL(); err == nil {
+	c.Plugins.Ntfy.Topics = []string{"https://other.example/two"}
+	if _, err := c.Plugins.Ntfy.SubscriptionURL(); err == nil {
 		t.Fatal("mixed servers accepted")
 	}
 }
 
 func TestTodoistFilter(t *testing.T) {
 	t.Setenv("TODOIST_API_TOKEN", "test-token")
-	original := client.Transport
-	defer func() { client.Transport = original }()
-	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+	original := httpfetch.Client.Transport
+	defer func() { httpfetch.Client.Transport = original }()
+	httpfetch.Client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "api.todoist.com" || r.URL.Path != "/api/v1/tasks/filter" || r.URL.Query().Get("query") != "today | overdue" || r.Header.Get("Authorization") != "Bearer file-token" {
 			t.Fatal("unexpected Todoist request")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"content":"还书","due":{"date":"2026-12-06"}}]}`))}, nil
 	})
 	var c Config
-	if c.todoistToken() != "test-token" {
+	if c.Plugins.Todoist.Token() != "test-token" {
 		t.Fatal("environment token fallback failed")
 	}
-	if err := yaml.Unmarshal([]byte("todoist:\n  api_token: file-token\n"), &c); err != nil {
+	if err := yaml.Unmarshal([]byte("plugins:\n  todoist:\n    api_token: file-token\n"), &c); err != nil {
 		t.Fatal(err)
 	}
-	c.Todoist.Filter = "today | overdue"
-	tasks, err := c.tasks()
+	c.Plugins.Todoist.Filter = "today | overdue"
+	tasks, err := c.Plugins.Todoist.Fetch()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,8 +314,8 @@ func TestTodoistFilter(t *testing.T) {
 }
 
 func TestAdjacentNoticeGroups(t *testing.T) {
-	notes := []Notice{{Topic: "a", DisplayName: "提醒", Message: "一"}, {Topic: "a", DisplayName: "提醒", Message: "二"}, {Topic: "b", DisplayName: "提醒", Message: "三"}, {Topic: "a", DisplayName: "提醒", Message: "四"}}
-	groups := groupNotices(notes)
+	notes := []ntfy.Notice{{Topic: "a", DisplayName: "提醒", Message: "一"}, {Topic: "a", DisplayName: "提醒", Message: "二"}, {Topic: "b", DisplayName: "提醒", Message: "三"}, {Topic: "a", DisplayName: "提醒", Message: "四"}}
+	groups := ntfy.GroupNotices(notes)
 	if len(groups) != 3 || len(groups[0].Messages) != 2 {
 		t.Fatal("adjacent topic grouping failed")
 	}
@@ -348,9 +365,9 @@ func TestStaleAdminForm(t *testing.T) {
 }
 
 func TestRSSAndAtomSubscriptions(t *testing.T) {
-	original := client.Transport
-	t.Cleanup(func() { client.Transport = original })
-	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+	original := httpfetch.Client.Transport
+	t.Cleanup(func() { httpfetch.Client.Transport = original })
+	httpfetch.Client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
 		if !strings.Contains(r.Header.Get("Accept"), "application/rss+xml") || !strings.Contains(r.Header.Get("User-Agent"), "Firefox/128.0") {
 			t.Fatal("missing RSS request headers")
 		}
@@ -365,21 +382,21 @@ func TestRSSAndAtomSubscriptions(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	c := Config{RSS: RSSConfig{URLs: []string{"https://example.com/rss", "https://example.com/atom", "https://example.com/missing"}}}
-	cache := make(rssCache)
-	result, updated := c.rssEntries(cache)
+	c := Config{Plugins: plugins.Config{RSS: rss.Config{URLs: []string{"https://example.com/rss", "https://example.com/atom", "https://example.com/missing"}}}}
+	cache := make(rss.Cache)
+	result, updated := c.Plugins.RSS.Fetch(cache)
 	if !updated || result.Failed != 1 || len(result.Entries) != 2 || result.Entries[0].URL != "https://example.com/newer" || result.Entries[1].Source != "RSS 来源" {
 		t.Fatalf("unexpected RSS result: %+v", result)
 	}
 	path := filepath.Join(t.TempDir(), "rss-cache.json")
-	if err := saveRSSCache(path, cache); err != nil {
+	if err := rss.SaveCache(path, cache); err != nil {
 		t.Fatal(err)
 	}
-	c.RSS.URLs = []string{"https://example.com/rss", "https://example.com/missing"}
-	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+	c.Plugins.RSS.URLs = []string{"https://example.com/rss", "https://example.com/missing"}
+	httpfetch.Client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})
-	result, updated = c.rssEntries(loadRSSCache(path))
+	result, updated = c.Plugins.RSS.Fetch(rss.LoadCache(path))
 	if updated || result.Failed != 2 || len(result.Entries) != 1 || result.Entries[0].Source != "RSS 来源" {
 		t.Fatalf("cached source lost or removed source shown: %+v", result)
 	}
@@ -388,31 +405,33 @@ func TestRSSAndAtomSubscriptions(t *testing.T) {
 
 func TestHourlyPrecipitationAcrossMidnight(t *testing.T) {
 	zero, rain := 0, 70
-	forecast := precipitationForecast{
+	forecast := weather.PrecipitationForecast{
 		Times:         []string{"2026-12-06T22:00", "2026-12-06T23:00", "2026-12-07T00:00", "2026-12-07T01:00", "2026-12-07T05:00"},
 		Probabilities: []*int{&rain, &zero, &rain, nil, &rain},
 	}
 	loc := time.FixedZone("UTC+8", 8*3600)
-	hours := forecast.nextSixHours(time.Date(2026, 12, 6, 22, 30, 0, 0, loc))
-	if len(hours) != 2 || hours[0] != (precipitationHour{Time: "23:00", Probability: 0}) || hours[1] != (precipitationHour{Time: "00:00", Probability: 70}) {
+	hours := forecast.NextSixHours(time.Date(2026, 12, 6, 22, 30, 0, 0, loc))
+	if len(hours) != 2 || hours[0] != (weather.PrecipitationHour{Time: "23:00", Probability: 0}) || hours[1] != (weather.PrecipitationHour{Time: "00:00", Probability: 70}) {
 		t.Fatalf("unexpected hours: %+v", hours)
 	}
 	var out strings.Builder
-	if err := page.ExecuteTemplate(&out, "weather", map[string]any{"Config": Config{}, "Weather": Weather{}, "Precipitation": hours}); err != nil || !strings.Contains(out.String(), "00:00 70%") {
+	var c Config
+	c.Plugins.Weather.Precipitation = true
+	if err := page.ExecuteTemplate(&out, "weather", map[string]any{"Config": c, "Weather": weather.Weather{}, "Precipitation": hours}); err != nil || !strings.Contains(out.String(), "width:70%") || !strings.Contains(out.String(), "00:00") {
 		t.Fatal("forecast missing", err)
 	}
 }
 
 func TestCountdownDates(t *testing.T) {
-	c := CountdownConfig{Events: []CountdownEvent{{"稍后", "2027-01-01"}, {"已过", "2026-12-04"}, {"今天的事件", "2026-12-05"}}}
+	c := countdown.Config{Events: []countdown.Event{{"稍后", "2027-01-01"}, {"已过", "2026-12-04"}, {"今天的事件", "2026-12-05"}}}
 	local := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 12, 4, 16, 15, 0, 0, time.UTC).In(local)
-	events := c.upcoming(now)
+	events := c.Upcoming(now)
 	if len(events) != 2 || events[0].Days != 0 || events[1].Days != 27 {
 		t.Fatalf("wrong countdown: %+v", events)
 	}
 	c.Events[0].Date = "2027-02-29"
-	if c.validate() == nil {
+	if c.Validate() == nil {
 		t.Fatal("invalid date accepted")
 	}
 }

@@ -62,7 +62,7 @@ type column struct {
 
 func (c Config) columns() []column {
 	columns := []column{{ID: "left", Name: "左栏"}, {ID: "right", Name: "右栏"}}
-	enabled := map[string]bool{"countdown": c.Countdown.Enabled, "rss": c.RSS.Enabled, "todoist": c.Todoist.Enabled, "year_progress": c.YearProgress.Enabled, "clock": c.Time.Enabled, "weather": c.Weather.Enabled, "calendar": c.Calendar.Enabled, "ntfy": c.Ntfy.Enabled, "hitokoto": c.Hitokoto.Enabled}
+	enabled := map[string]bool{"countdown": c.Plugins.Countdown.Enabled, "rss": c.Plugins.RSS.Enabled, "todoist": c.Plugins.Todoist.Enabled, "year_progress": c.Plugins.YearProgress.Enabled, "clock": c.Plugins.Time.Enabled, "weather": c.Plugins.Weather.Enabled, "calendar": c.Plugins.Calendar.Enabled, "ntfy": c.Plugins.Ntfy.Enabled, "hitokoto": c.Plugins.Hitokoto.Enabled}
 	for i, ids := range c.Layout.columns() {
 		for _, id := range ids {
 			columns[i].Widgets = append(columns[i].Widgets, widget{id, widgetNames[id], enabled[id]})

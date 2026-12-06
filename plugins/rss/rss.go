@@ -1,6 +1,8 @@
-package main
+package rss
 
 import (
+	"elinkdashboard/internal/httpfetch"
+	"elinkdashboard/internal/storage"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -12,13 +14,12 @@ import (
 	"net/mail"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 )
 
-type RSSConfig struct {
+type Config struct {
 	Enabled bool
 	URLs    []string
 	Refresh int `yaml:"refresh_seconds"`
@@ -41,7 +42,7 @@ type syndicationItem struct {
 	Updated   string `xml:"updated"`
 }
 
-func feedURL(value string) (*url.URL, error) {
+func ParseURL(value string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(value))
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
 		return nil, fmt.Errorf("RSS 订阅地址须为完整的 HTTP 或 HTTPS URL")
@@ -111,15 +112,15 @@ func readSyndication(body io.Reader, base *url.URL) ([]feedEntry, error) {
 	return entries, nil
 }
 
-type rssResult struct {
+type Result struct {
 	Entries []feedEntry
 	Failed  int
 }
 
-type rssCache map[string][]feedEntry
+type Cache map[string][]feedEntry
 
-func loadRSSCache(path string) rssCache {
-	cache := make(rssCache)
+func LoadCache(path string) Cache {
+	cache := make(Cache)
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return cache
@@ -129,40 +130,27 @@ func loadRSSCache(path string) rssCache {
 	}
 	if err != nil {
 		log.Printf("RSS: 无法读取缓存: %v", err)
-		return make(rssCache)
+		return make(Cache)
 	}
 	if cache == nil {
-		cache = make(rssCache)
+		cache = make(Cache)
 	}
 	return cache
 }
 
-func saveRSSCache(path string, cache rssCache) error {
+func SaveCache(path string, cache Cache) error {
 	data, err := json.Marshal(cache)
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".rss-cache-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(data)
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(f.Name(), path)
+	return storage.Write(path, data)
 }
 
-func (r RSSConfig) sources() []*url.URL {
+func (r Config) sources() []*url.URL {
 	var sources []*url.URL
 	seen := map[string]bool{}
 	for _, raw := range r.URLs {
-		u, err := feedURL(raw)
+		u, err := ParseURL(raw)
 		if err == nil && !seen[u.String()] {
 			seen[u.String()] = true
 			sources = append(sources, u)
@@ -179,7 +167,7 @@ func rssLatest(entries []feedEntry) []feedEntry {
 	return entries
 }
 
-func (r RSSConfig) cachedEntries(cache rssCache) []feedEntry {
+func (r Config) CachedEntries(cache Cache) []feedEntry {
 	var entries []feedEntry
 	for _, u := range r.sources() {
 		entries = append(entries, cache[u.String()]...)
@@ -194,7 +182,7 @@ func fetchRSS(u *url.URL) ([]feedEntry, error) {
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0")
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.1")
-	body, err := requestBody(req)
+	body, err := httpfetch.Body(req)
 	if err != nil {
 		var dnsErr *net.DNSError
 		var netErr net.Error
@@ -220,10 +208,10 @@ func fetchRSS(u *url.URL) ([]feedEntry, error) {
 	return rssLatest(entries), nil
 }
 
-func (c Config) rssEntries(cache rssCache) (rssResult, bool) {
-	var result rssResult
+func (c Config) Fetch(cache Cache) (Result, bool) {
+	var result Result
 	updated := false
-	for _, u := range c.RSS.sources() {
+	for _, u := range c.sources() {
 		entries, err := fetchRSS(u)
 		if err != nil {
 			result.Failed++
@@ -232,11 +220,11 @@ func (c Config) rssEntries(cache rssCache) (rssResult, bool) {
 		cache[u.String()] = entries
 		updated = true
 	}
-	result.Entries = c.RSS.cachedEntries(cache)
+	result.Entries = c.CachedEntries(cache)
 	return result, updated
 }
 
-func (r RSSConfig) Interval() int {
+func (r Config) Interval() int {
 	if r.Refresh == 0 {
 		return 900
 	}

@@ -3,5 +3,8 @@
 !go.sum
 !*.go
 !*.html
-!lunar.txt
+!plugins/
+!plugins/**
+!internal/
+!internal/**
 *_test.go

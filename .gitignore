@@ -5,3 +5,5 @@ config.yaml
 
 rss-cache.json
 .rss-cache-*
+countdown-events.json
+.dashboard-*

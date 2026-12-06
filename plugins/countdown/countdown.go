@@ -1,4 +1,4 @@
-package main
+package countdown
 
 import (
 	"fmt"
@@ -7,16 +7,17 @@ import (
 	"time"
 )
 
-type CountdownConfig struct {
+type Config struct {
 	Enabled bool
-	Events  []CountdownEvent
+	Events  []Event `yaml:"-"`
 }
 
-type CountdownEvent struct {
-	Name, Date string
+type Event struct {
+	Name string `json:"name"`
+	Date string `json:"date"`
 }
 
-func (c CountdownConfig) validate() error {
+func (c Config) Validate() error {
 	for i, event := range c.Events {
 		date, err := time.Parse(time.DateOnly, event.Date)
 		if strings.TrimSpace(event.Name) == "" || err != nil || date.Year() == 0 {
@@ -26,21 +27,21 @@ func (c CountdownConfig) validate() error {
 	return nil
 }
 
-type countdownDisplay struct {
-	CountdownEvent
+type Display struct {
+	Event
 	Days int64
 }
 
-func (c CountdownConfig) upcoming(now time.Time) []countdownDisplay {
+func (c Config) Upcoming(now time.Time) []Display {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	var events []countdownDisplay
+	var events []Display
 	for _, event := range c.Events {
 		date, err := time.Parse(time.DateOnly, event.Date)
 		if err != nil || date.Before(today) {
 			continue
 		}
 		days := (date.Unix() - today.Unix()) / 86400
-		events = append(events, countdownDisplay{CountdownEvent: event, Days: days})
+		events = append(events, Display{Event: event, Days: days})
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].Days < events[j].Days })
 	return events

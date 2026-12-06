@@ -18,31 +18,33 @@
 {{range .Widgets}}<div class="card" draggable="true"><input type="hidden" name="{{$lane}}" value="{{.ID}}"><label><input type="checkbox" name="{{.ID}}" {{if .Enabled}}checked{{end}}> {{.Name}}</label>
 <button type="button" data-action="up">上移</button> <button type="button" data-action="down">下移</button> <button type="button" data-action="swap">换栏</button></div>{{end}}</div></div>{{end}}</div></fieldset>
 <fieldset><legend>时间与刷新</legend><label>页面刷新间隔（秒）<input type="number" min="1" required name="refresh" value="{{.C.Refresh}}"></label>
-<label>时区<input required name="timezone" value="{{.C.Time.Timezone}}"></label><label>时间格式（例如 15:04 或 03:04 PM）<input required name="format" value="{{.C.Time.Format}}"></label></fieldset>
+<label>时区<input required name="timezone" value="{{.C.Plugins.Time.Timezone}}"></label><label>时间格式（例如 15:04 或 03:04 PM）<input required name="format" value="{{.C.Plugins.Time.Format}}"></label></fieldset>
 <fieldset><legend>月历</legend>
 
-<label>每周起始日<select name="week_start"><option value="monday" {{if eq .C.Calendar.WeekStart "monday"}}selected{{end}}>周一</option><option value="sunday" {{if eq .C.Calendar.WeekStart "sunday"}}selected{{end}}>周日</option></select></label>
-<label><input type="checkbox" name="highlight_today" {{if .C.Calendar.HighlightToday}}checked{{end}}> 黑底高亮今天</label></fieldset>
+<label>每周起始日<select name="week_start"><option value="monday" {{if eq .C.Plugins.Calendar.WeekStart "monday"}}selected{{end}}>周一</option><option value="sunday" {{if eq .C.Plugins.Calendar.WeekStart "sunday"}}selected{{end}}>周日</option></select></label>
+<label><input type="checkbox" name="highlight_today" {{if .C.Plugins.Calendar.HighlightToday}}checked{{end}}> 黑底高亮今天</label></fieldset>
 <fieldset><legend>天气</legend>
-<label>城市<input name="city" value="{{.C.Weather.City}}"></label><label>纬度<input type="number" step="any" min="-90" max="90" required name="latitude" value="{{.C.Weather.Latitude}}"></label><label>经度<input type="number" step="any" min="-180" max="180" required name="longitude" value="{{.C.Weather.Longitude}}"></label>
-<label>天气刷新间隔（秒）<input type="number" min="1" required name="weather_refresh" value="{{.C.Weather.Refresh}}"></label></fieldset>
+<input type="hidden" name="weather_precipitation_present" value="1">
+<label><input type="checkbox" name="weather_precipitation" {{if .C.Plugins.Weather.Precipitation}}checked{{end}}> 显示未来 6 小时降水概率</label>
+<label>城市<input name="city" value="{{.C.Plugins.Weather.City}}"></label><label>纬度<input type="number" step="any" min="-90" max="90" required name="latitude" value="{{.C.Plugins.Weather.Latitude}}"></label><label>经度<input type="number" step="any" min="-180" max="180" required name="longitude" value="{{.C.Plugins.Weather.Longitude}}"></label>
+<label>天气刷新间隔（秒）<input type="number" min="1" required name="weather_refresh" value="{{.C.Plugins.Weather.Refresh}}"></label></fieldset>
 <fieldset><legend>每日一言</legend>
-<label>句子类别<select name="category"><option value="d" {{if eq .C.Hitokoto.Category "d"}}selected{{end}}>文学</option><option value="i" {{if eq .C.Hitokoto.Category "i"}}selected{{end}}>诗词</option><option value="" {{if eq .C.Hitokoto.Category ""}}selected{{end}}>全部</option></select></label></fieldset>
-<fieldset><legend>Todoist 待办事项</legend><label>任务筛选（留空显示所有未完成任务）<input name="todoist_filter" value="{{.C.Todoist.Filter}}" placeholder="today | overdue"></label></fieldset>
+<label>句子类别<select name="category"><option value="d" {{if eq .C.Plugins.Hitokoto.Category "d"}}selected{{end}}>文学</option><option value="i" {{if eq .C.Plugins.Hitokoto.Category "i"}}selected{{end}}>诗词</option><option value="" {{if eq .C.Plugins.Hitokoto.Category ""}}selected{{end}}>全部</option></select></label></fieldset>
+<fieldset><legend>Todoist 待办事项</legend><label>任务筛选（留空显示所有未完成任务）<input name="todoist_filter" value="{{.C.Plugins.Todoist.Filter}}" placeholder="today | overdue"></label></fieldset>
 <fieldset><legend>事件倒计时</legend>
-<div id="countdown-events">{{range .C.Countdown.Events}}<div class="topic-row"><label>事件名称<input name="event_name" value="{{.Name}}"></label><label>日期<input type="date" name="event_date" value="{{.Date}}"></label></div>{{end}}
+<div id="countdown-events">{{range .C.Plugins.Countdown.Events}}<div class="topic-row"><label>事件名称<input name="event_name" value="{{.Name}}"></label><label>日期<input type="date" name="event_date" value="{{.Date}}"></label></div>{{end}}
 <div class="topic-row"><label>事件名称<input name="event_name"></label><label>日期<input type="date" name="event_date"></label></div></div>
 <button type="button" id="add-countdown-event">添加事件</button>
 <p style="font-weight:normal">清空某一行的名称和日期后保存，即可移除该事件。</p>
 </fieldset>
 <fieldset><legend>RSS 订阅</legend>
-<label>订阅地址（每行一个）<textarea name="rss_urls" rows="3">{{range .C.RSS.URLs}}{{.}}{{"\n"}}{{end}}</textarea></label>
-<label>RSS 刷新间隔（秒）<input name="rss_refresh" type="number" min="1" required value="{{.C.RSS.Interval}}"></label></fieldset>
+<label>订阅地址（每行一个）<textarea name="rss_urls" rows="3">{{range .C.Plugins.RSS.URLs}}{{.}}{{"\n"}}{{end}}</textarea></label>
+<label>RSS 刷新间隔（秒）<input name="rss_refresh" type="number" min="1" required value="{{.C.Plugins.RSS.Interval}}"></label></fieldset>
 <fieldset><legend>ntfy 通知</legend>
-<div id="topics">{{range .C.NamedTopics}}<div class="topic-row"><label>显示名称<input name="topic_name" value="{{.Name}}"></label><label>主题 URL<input type="url" name="topic_url" value="{{.URL}}"></label></div>{{end}}
+<div id="topics">{{range .C.Plugins.Ntfy.NamedTopics}}<div class="topic-row"><label>显示名称<input name="topic_name" value="{{.Name}}"></label><label>主题 URL<input type="url" name="topic_url" value="{{.URL}}"></label></div>{{end}}
 <div class="topic-row"><label>显示名称<input name="topic_name"></label><label>主题 URL<input type="url" name="topic_url"></label></div></div>
 <button type="button" id="add-topic">添加主题</button>
-<label>通知刷新间隔（秒）<input type="number" min="1" required name="ntfy_refresh" value="{{.C.Ntfy.Refresh}}"></label></fieldset>
+<label>通知刷新间隔（秒）<input type="number" min="1" required name="ntfy_refresh" value="{{.C.Plugins.Ntfy.Refresh}}"></label></fieldset>
 <button type="submit">保存设置</button></form><script>
 function addRows(buttonID, listID) {
   document.getElementById(buttonID).addEventListener('click', () => {

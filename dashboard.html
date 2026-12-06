@@ -14,6 +14,7 @@ section{display:table-cell;vertical-align:top;padding:36px;overflow-wrap:break-w
 .date{margin-top:16px;font-size:29px}.lunar,.detail,.status{font-size:24px;margin-top:12px}
 .module+.module{margin-top:32px;border-top:1px solid black;padding-top:24px}
 .temp{font-size:74px;font-weight:bold;line-height:1.1}.place,h2,caption{font-size:30px;font-weight:bold}.place{margin-top:12px}
+.precipitation{margin-top:16px;font-size:20px}.precipitation h3{margin:0 0 8px;font-size:22px}.rain-hours{width:100%;border-spacing:6px 0}.rain-hour{display:table-cell;text-align:center;font-variant-numeric:tabular-nums}.rain-track{display:block;height:7px;border:1px solid black;margin:6px auto}.rain-fill{display:block;height:100%;background:black}
 .credit{font-size:17px;color:inherit;display:inline-block;margin-top:18px}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
 caption{text-align:left;margin-bottom:24px}th{font-size:22px;padding:8px 0 12px;border-bottom:1px solid black}
@@ -46,17 +47,19 @@ main{position:absolute;left:0;top:100%;-webkit-transform-origin:0 0;transform-or
 </style></head><body><div class="screen"><main>{{range .Columns}}<section class="{{.ID}}" aria-label="{{.Name}}"><div class="stack">{{range .Widgets}}{{if .Enabled}}<div class="module">{{if eq .ID "clock"}}{{template "clock" $}}{{else if eq .ID "weather"}}{{template "weather" $}}{{else if eq .ID "hitokoto"}}{{template "hitokoto" $}}{{else if eq .ID "calendar"}}{{template "calendar" $}}{{else if eq .ID "year_progress"}}{{template "year-progress" $.Annual}}{{else if eq .ID "todoist"}}{{template "tasks" $}}{{else if eq .ID "countdown"}}{{template "countdown" $.CountdownEvents}}{{else if eq .ID "rss"}}{{template "rss" $}}{{else if eq .ID "ntfy"}}{{template "ntfy" $}}{{end}}</div>{{end}}{{end}}</div>{{if eq .ID "right"}}<a class="refresh-page" href="/" aria-label="刷新页面">刷新</a>{{end}}</section>{{end}}</main></div></body></html>
 {{define "clock"}}<div class="clock">{{.Clock}}</div><div class="date">星期{{.Weekday}} · {{.Date}}</div>
 {{if .Lunar}}<div class="lunar">{{.Lunar}}</div>{{end}}<div class="lunar">月相 · {{.MoonPhase}}</div>{{end}}
-{{define "weather"}}<div class="weather"><div class="temp">{{.Weather.Temp}}</div><div class="place">{{.Config.Weather.City}}{{with .Weather.Condition}} · {{.}}{{end}}</div>
+{{define "weather"}}<div class="weather"><div class="temp">{{.Weather.Temp}}</div><div class="place">{{.Config.Plugins.Weather.City}}{{with .Weather.Condition}} · {{.}}{{end}}</div>
 {{with .Weather.Detail}}<div class="detail">{{.}}</div>{{end}}
 {{if or .Weather.Sunrise .Weather.Sunset}}<div class="detail">{{with .Weather.Sunrise}}日出 {{.}}{{end}}{{if and .Weather.Sunrise .Weather.Sunset}} · {{end}}{{with .Weather.Sunset}}日落 {{.}}{{end}}</div>{{end}}
-{{with .Precipitation}}<div class="detail">未来 6 小时降水概率{{range .}} <span style="white-space:nowrap">{{.Time}} {{.Probability}}%</span>{{end}}</div>{{end}}
+{{if .Config.Plugins.Weather.Precipitation}}{{with .Precipitation}}<div class="precipitation"><h3>未来 6 小时降水概率</h3>
+<div class="rain-hours" style="display:table;table-layout:fixed">{{range .}}<div class="rain-hour"><time>{{.Time}}</time><span class="rain-track" aria-hidden="true"><span class="rain-fill" style="width:{{.Probability}}%"></span></span><strong>{{.Probability}}%</strong></div>{{end}}</div>
+</div>{{end}}{{end}}
 {{with .WeatherStatus}}<div class="status">天气{{.}}</div>{{end}}
 <a class="credit" href="https://open-meteo.com/">天气数据 · Open-Meteo</a></div>{{end}}
 {{define "hitokoto"}}<article class="quote"><h2>每日一言</h2>
 {{if .Quote.Text}}<p>{{.Quote.Text}}</p><footer>{{.Quote.Author}}{{with .Quote.Source}}《{{.}}》{{end}}</footer>{{else}}<div class="status">一言暂不可用</div>{{end}}
 <a class="credit" href="https://hitokoto.cn/">一言 · Hitokoto</a></article>{{end}}
-{{define "calendar"}}<table class="{{.Config.Calendar.WeekStart}}"><caption>{{.Month}}</caption><thead><tr>{{range .Headers}}<th>{{.}}</th>{{end}}</tr></thead>
-<tbody>{{range .Weeks}}<tr>{{range .}}<td>{{if eq . $.Today}}<span {{if $.Config.Calendar.HighlightToday}}class="today" {{end}}aria-current="date">{{.}}</span>{{else if .}}{{.}}{{end}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}
+{{define "calendar"}}<table class="{{.Config.Plugins.Calendar.WeekStart}}"><caption>{{.Month}}</caption><thead><tr>{{range .Headers}}<th>{{.}}</th>{{end}}</tr></thead>
+<tbody>{{range .Weeks}}<tr>{{range .}}<td>{{if eq . $.Today}}<span {{if $.Config.Plugins.Calendar.HighlightToday}}class="today" {{end}}aria-current="date">{{.}}</span>{{else if .}}{{.}}{{end}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}
 {{define "ntfy"}}<div class="notifications"><h2>通知</h2>
 {{with .NoteStatus}}<div class="status">{{.}}</div>{{end}}
 {{range .NoticeGroups}}<article class="note">{{with .Name}}<small>{{.}}</small>{{end}}{{range .Messages}}<div class="notice-message">{{with .Title}}<strong>{{.}}</strong>{{end}}<div>{{.Message}}</div></div>{{end}}</article>{{else}}{{if not .NoteStatus}}<div class="status">暂无通知</div>{{end}}{{end}}</div>{{end}}
