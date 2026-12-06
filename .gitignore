@@ -2,3 +2,6 @@ config.yaml
 /data/
 /tmp/
 .env
+
+rss-cache.json
+.rss-cache-*

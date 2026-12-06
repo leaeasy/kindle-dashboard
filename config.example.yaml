@@ -8,7 +8,7 @@ admin:
   password: ""  # 复制后设置自己的后台密码
 layout:
   left: [clock, weather, hitokoto]
-  right: [calendar, year_progress, ntfy, todoist]
+  right: [calendar, year_progress, ntfy, todoist, rss]
 time:
   enabled: true
   timezone: Asia/Shanghai
@@ -40,3 +40,7 @@ todoist:
   enabled: false
   api_token: ""
   filter: "today | overdue"
+rss:
+  enabled: false
+  refresh_seconds: 900
+  urls: []

@@ -32,10 +32,12 @@ type snapshot struct {
 	weather feed[Weather]
 	notes   feed[[]Notice]
 	tasks   feed[[]Task]
+	rss     feed[rssResult]
 	done    chan struct{}
 }
 type application struct {
 	mu         sync.RWMutex
+	rssMu      sync.Mutex
 	state      *snapshot
 	path, csrf string
 }
@@ -60,6 +62,38 @@ func (a *application) activate(c Config, loc *time.Location) {
 		close(a.state.done)
 	}
 	a.state = s
+	if c.RSS.Enabled {
+		s.rss.status = "正在更新"
+		path := filepath.Join(filepath.Dir(a.path), "rss-cache.json")
+		cache := loadRSSCache(path)
+		s.rss.value.Entries = c.RSS.cachedEntries(cache)
+		firstPoll := true
+		go s.rss.poll(s.done, c.RSS.Interval(), func() (rssResult, error) {
+			a.rssMu.Lock()
+			defer a.rssMu.Unlock()
+			select {
+			case <-s.done:
+				return rssResult{}, nil
+			default:
+			}
+			if firstPoll {
+				cache = loadRSSCache(path)
+				firstPoll = false
+			}
+			result, updated := c.rssEntries(cache)
+			select {
+			case <-s.done:
+				return result, nil
+			default:
+			}
+			if updated {
+				if err := saveRSSCache(path, cache); err != nil {
+					log.Printf("RSS: 无法保存缓存: %v", err)
+				}
+			}
+			return result, nil
+		})
+	}
 	if c.Todoist.Enabled {
 		if c.todoistToken() == "" {
 			s.tasks.status = "请在配置文件中设置 todoist.api_token"
@@ -105,6 +139,17 @@ func validate(c Config) (*time.Location, error) {
 	if v := c.Hitokoto.Category; v != "" && v != "d" && v != "i" {
 		return nil, fmt.Errorf("请选择有效的一言类别")
 	}
+	if c.RSS.Enabled && len(c.RSS.URLs) == 0 {
+		return nil, fmt.Errorf("请填写至少一个 RSS 订阅地址")
+	}
+	if c.RSS.Refresh < 0 || int64(c.RSS.Refresh) > int64(math.MaxInt64)/int64(time.Second) {
+		return nil, fmt.Errorf("RSS 刷新间隔无效")
+	}
+	for _, raw := range c.RSS.URLs {
+		if _, err := feedURL(raw); err != nil {
+			return nil, err
+		}
+	}
 	if c.Ntfy.Enabled {
 		if _, err := c.subscriptionURL(); err != nil {
 			return nil, err
@@ -145,6 +190,7 @@ func readForm(r *http.Request, c Config) (Config, error) {
 			return c, err
 		}
 		c.Layout = layout
+		c.RSS.Enabled = r.FormValue("rss") == "on"
 		c.Todoist.Enabled = r.FormValue("todoist") == "on"
 		c.YearProgress.Enabled = r.FormValue("year_progress") == "on"
 		c.Time.Enabled = r.FormValue("clock") == "on"
@@ -171,6 +217,14 @@ func readForm(r *http.Request, c Config) (Config, error) {
 	c.Hitokoto.Category = r.FormValue("category")
 	c.Weather.City = strings.TrimSpace(r.FormValue("city"))
 	c.Weather.Enabled = r.FormValue("weather") == "on"
+	if r.PostForm.Has("rss_urls") {
+		c.RSS.URLs = strings.Fields(r.PostForm.Get("rss_urls"))
+		interval, err := strconv.Atoi(r.PostForm.Get("rss_refresh"))
+		if err != nil || interval < 1 {
+			return c, fmt.Errorf("RSS 刷新间隔须为正整数秒")
+		}
+		c.RSS.Refresh = interval
+	}
 	if r.PostForm.Has("todoist_filter") {
 		c.Todoist.Filter = strings.TrimSpace(r.FormValue("todoist_filter"))
 	}

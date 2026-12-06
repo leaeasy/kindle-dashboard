@@ -55,3 +55,9 @@ docker compose up -d --build
 后台“展示布局 → 主页方向”支持原始方向、横屏顺时针 90°、横屏顺时针 270° 和自动。YAML 字段 `orientation` 分别为 `landscape`（默认）、`landscape_90`、`landscape_270` 和 `auto`。两种横屏角度都会整体旋转双栏页面，旋转后的宽、高互换。旧值 `portrait` 仍按 90° 显示。
 
 在后台“展示布局”填写页面宽高，或在 YAML 设置 `resolution.width` 和 `resolution.height`，单位为 CSS 像素，填写旋转前的尺寸。默认是 1448 × 1072。自动模式将这组尺寸用作上限，并随视口方向切换。
+
+## RSS 订阅
+
+在后台勾选“RSS 订阅”，每行填写一个 RSS 或 Atom 订阅地址后保存。主页合并展示最新五篇文章，点击标题可打开原文。也可通过 YAML 的 `rss.enabled`、`rss.urls` 和 `rss.refresh_seconds` 设置，默认每 900 秒拉取一次。
+
+RSS 的最近文章按订阅来源缓存到配置文件同目录的 `rss-cache.json`。重启后先显示缓存，拉取失败时继续显示上次成功的结果。Docker 部署的缓存保存在 `data/`。

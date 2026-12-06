@@ -36,7 +36,7 @@ func TestAdminSave(t *testing.T) {
 	form.Set("orientation", "portrait")
 	form.Set("page_width", "1200")
 	form.Set("page_height", "825")
-	form["left"] = []string{"ntfy", "calendar", "year_progress", "todoist"}
+	form["left"] = []string{"ntfy", "calendar", "year_progress", "todoist", "rss"}
 	form.Set("year_progress", "on")
 	form["right"] = []string{"weather", "hitokoto", "clock"}
 	form.Set("clock", "on")
@@ -195,7 +195,7 @@ func TestAnnualProgress(t *testing.T) {
 	l := Layout{Left: []string{"ntfy", "weather"}, Right: []string{"calendar", "clock", "hitokoto"}}
 	l.upgrade()
 	l.upgrade()
-	if l.validate() != nil || strings.Join(l.Right, ",") != "calendar,clock,hitokoto,year_progress,todoist" {
+	if l.validate() != nil || strings.Join(l.Right, ",") != "calendar,clock,hitokoto,year_progress,todoist,rss" {
 		t.Fatal("layout upgrade failed")
 	}
 }
@@ -336,4 +336,43 @@ func TestStaleAdminForm(t *testing.T) {
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), a.csrf) || !strings.Contains(w.Body.String(), "此表单已失效") || a.current().config.Resolution != (Resolution{}) {
 		t.Fatal("stale submission did not return a fresh form with current settings")
 	}
+}
+
+func TestRSSAndAtomSubscriptions(t *testing.T) {
+	original := client.Transport
+	t.Cleanup(func() { client.Transport = original })
+	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+		if !strings.Contains(r.Header.Get("Accept"), "application/rss+xml") || !strings.Contains(r.Header.Get("User-Agent"), "Firefox/128.0") {
+			t.Fatal("missing RSS request headers")
+		}
+		fixtures := map[string]string{
+			"/rss":  `<rss><channel><title>RSS 来源</title><item><title>较早的文章</title><link>/older</link><pubDate>Sat, 05 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>`,
+			"/atom": `<feed xmlns="http://www.w3.org/2005/Atom"><title>Atom 来源</title><entry><title>较新的文章</title><link rel="self" href="/atom"/><link href="/newer"/><updated>2026-12-06T12:00:00Z</updated></entry></feed>`,
+		}
+		status := 200
+		body, ok := fixtures[r.URL.Path]
+		if !ok {
+			status = 404
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	c := Config{RSS: RSSConfig{URLs: []string{"https://example.com/rss", "https://example.com/atom", "https://example.com/missing"}}}
+	cache := make(rssCache)
+	result, updated := c.rssEntries(cache)
+	if !updated || result.Failed != 1 || len(result.Entries) != 2 || result.Entries[0].URL != "https://example.com/newer" || result.Entries[1].Source != "RSS 来源" {
+		t.Fatalf("unexpected RSS result: %+v", result)
+	}
+	path := filepath.Join(t.TempDir(), "rss-cache.json")
+	if err := saveRSSCache(path, cache); err != nil {
+		t.Fatal(err)
+	}
+	c.RSS.URLs = []string{"https://example.com/rss", "https://example.com/missing"}
+	client.Transport = quoteTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	result, updated = c.rssEntries(loadRSSCache(path))
+	if updated || result.Failed != 2 || len(result.Entries) != 1 || result.Entries[0].Source != "RSS 来源" {
+		t.Fatalf("cached source lost or removed source shown: %+v", result)
+	}
+
 }

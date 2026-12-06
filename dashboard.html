@@ -43,7 +43,7 @@ main{position:absolute;left:0;top:100%;-webkit-transform-origin:0 0;transform-or
 {{else}}main{left:100%}
 {{template "rotate-css"}}{{end}}
 {{end}}
-</style></head><body><div class="screen"><main>{{range .Columns}}<section class="{{.ID}}" aria-label="{{.Name}}"><div class="stack">{{range .Widgets}}{{if .Enabled}}<div class="module">{{if eq .ID "clock"}}{{template "clock" $}}{{else if eq .ID "weather"}}{{template "weather" $}}{{else if eq .ID "hitokoto"}}{{template "hitokoto" $}}{{else if eq .ID "calendar"}}{{template "calendar" $}}{{else if eq .ID "year_progress"}}{{template "year-progress" $.Annual}}{{else if eq .ID "todoist"}}{{template "tasks" $}}{{else if eq .ID "ntfy"}}{{template "ntfy" $}}{{end}}</div>{{end}}{{end}}</div>{{if eq .ID "right"}}<a class="refresh-page" href="/" aria-label="刷新页面">刷新</a>{{end}}</section>{{end}}</main></div></body></html>
+</style></head><body><div class="screen"><main>{{range .Columns}}<section class="{{.ID}}" aria-label="{{.Name}}"><div class="stack">{{range .Widgets}}{{if .Enabled}}<div class="module">{{if eq .ID "clock"}}{{template "clock" $}}{{else if eq .ID "weather"}}{{template "weather" $}}{{else if eq .ID "hitokoto"}}{{template "hitokoto" $}}{{else if eq .ID "calendar"}}{{template "calendar" $}}{{else if eq .ID "year_progress"}}{{template "year-progress" $.Annual}}{{else if eq .ID "todoist"}}{{template "tasks" $}}{{else if eq .ID "rss"}}{{template "rss" $}}{{else if eq .ID "ntfy"}}{{template "ntfy" $}}{{end}}</div>{{end}}{{end}}</div>{{if eq .ID "right"}}<a class="refresh-page" href="/" aria-label="刷新页面">刷新</a>{{end}}</section>{{end}}</main></div></body></html>
 {{define "clock"}}<div class="clock">{{.Clock}}</div><div class="date">星期{{.Weekday}} · {{.Date}}</div>
 {{if .Lunar}}<div class="lunar">{{.Lunar}}</div>{{end}}<div class="lunar">月相 · {{.MoonPhase}}</div>{{end}}
 {{define "weather"}}<div class="weather"><div class="temp">{{.Weather.Temp}}</div><div class="place">{{.Config.Weather.City}}{{with .Weather.Condition}} · {{.}}{{end}}</div>
@@ -70,3 +70,8 @@ main{position:absolute;left:0;top:100%;-webkit-transform-origin:0 0;transform-or
 {{define "rotate-css"}}
 main{position:absolute;top:0;-webkit-transform-origin:0 0;transform-origin:0 0;-webkit-transform:rotate(90deg);transform:rotate(90deg)}
 {{end}}
+
+{{define "rss"}}<article><h2>RSS 订阅</h2>
+{{if .RSSStatus}}<div class="status">{{.RSSStatus}}</div>{{else if .RSS.Failed}}<div class="status">{{.RSS.Failed}} 个订阅更新失败</div>{{end}}
+{{range .RSS.Entries}}<article class="note"><small>{{.Source}}</small><div>{{if .URL}}<a href="{{.URL}}" style="color:inherit">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div></article>{{else}}{{if not .RSSStatus}}<div class="status">暂无文章</div>{{end}}{{end}}
+</article>{{end}}

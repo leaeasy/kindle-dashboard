@@ -85,7 +85,8 @@ func (c Config) Canvas() Resolution {
 }
 
 type Config struct {
-	Orientation string `yaml:"orientation"`
+	RSS         RSSConfig `yaml:"rss"`
+	Orientation string    `yaml:"orientation"`
 	Resolution  Resolution
 	Todoist     struct {
 		APIToken string `yaml:"api_token"`
@@ -185,11 +186,15 @@ func request(address, token string) (io.ReadCloser, error) {
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	return requestBody(req)
+}
+
+func requestBody(req *http.Request) (io.ReadCloser, error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
@@ -419,6 +424,7 @@ func (app *application) dashboard(w http.ResponseWriter, r *http.Request) {
 	v, ws := state.weather.read()
 	n, ns := state.notes.read()
 	tasks, ts := state.tasks.read()
+	rss, rssStatus := state.rss.read()
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	headers, weeks := calendar(now, c.Calendar.WeekStart)
@@ -426,7 +432,7 @@ func (app *application) dashboard(w http.ResponseWriter, r *http.Request) {
 	if c.YearProgress.Enabled {
 		annual = progressForYear(now)
 	}
-	err := page.Execute(w, map[string]any{"Tasks": tasks, "TaskStatus": ts, "Annual": annual, "Columns": c.columns(), "Quote": q, "Config": c, "Clock": now.Format(c.Time.Format), "Date": now.Format("2006年1月2日"), "Month": now.Format("2006年1月"), "Weekday": string([]rune("日一二三四五六")[now.Weekday()]), "Today": now.Day(), "Headers": headers, "Weeks": weeks, "Lunar": lunar(now), "MoonPhase": moonPhase(now), "Weather": v, "WeatherStatus": ws, "NoticeGroups": groupNotices(n), "NoteStatus": ns})
+	err := page.Execute(w, map[string]any{"RSS": rss, "RSSStatus": rssStatus, "Tasks": tasks, "TaskStatus": ts, "Annual": annual, "Columns": c.columns(), "Quote": q, "Config": c, "Clock": now.Format(c.Time.Format), "Date": now.Format("2006年1月2日"), "Month": now.Format("2006年1月"), "Weekday": string([]rune("日一二三四五六")[now.Weekday()]), "Today": now.Day(), "Headers": headers, "Weeks": weeks, "Lunar": lunar(now), "MoonPhase": moonPhase(now), "Weather": v, "WeatherStatus": ws, "NoticeGroups": groupNotices(n), "NoteStatus": ns})
 	if err != nil {
 		log.Print(err)
 	}

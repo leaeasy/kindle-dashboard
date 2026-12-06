@@ -29,6 +29,9 @@
 <fieldset><legend>每日一言</legend>
 <label>句子类别<select name="category"><option value="d" {{if eq .C.Hitokoto.Category "d"}}selected{{end}}>文学</option><option value="i" {{if eq .C.Hitokoto.Category "i"}}selected{{end}}>诗词</option><option value="" {{if eq .C.Hitokoto.Category ""}}selected{{end}}>全部</option></select></label></fieldset>
 <fieldset><legend>Todoist 待办事项</legend><label>任务筛选（留空显示所有未完成任务）<input name="todoist_filter" value="{{.C.Todoist.Filter}}" placeholder="today | overdue"></label></fieldset>
+<fieldset><legend>RSS 订阅</legend>
+<label>订阅地址（每行一个）<textarea name="rss_urls" rows="3">{{range .C.RSS.URLs}}{{.}}{{"\n"}}{{end}}</textarea></label>
+<label>RSS 刷新间隔（秒）<input name="rss_refresh" type="number" min="1" required value="{{.C.RSS.Interval}}"></label></fieldset>
 <fieldset><legend>ntfy 通知</legend>
 <div id="topics">{{range .C.NamedTopics}}<div class="topic-row"><label>显示名称<input name="topic_name" value="{{.Name}}"></label><label>主题 URL<input type="url" name="topic_url" value="{{.URL}}"></label></div>{{end}}
 <div class="topic-row"><label>显示名称<input name="topic_name"></label><label>主题 URL<input type="url" name="topic_url"></label></div></div>
